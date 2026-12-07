@@ -1,0 +1,33 @@
+{
+  "name": "@ai1panel/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/index.ts",
+    "mock": "tsx src/dev/run-mock.ts",
+    "build": "node build.mjs",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ai1panel/shared": "0.1.0",
+    "@hono/node-server": "^1.19.0",
+    "drizzle-orm": "^0.45.0",
+    "hono": "^4.9.0",
+    "otpauth": "^9.4.0",
+    "qrcode": "^1.5.4",
+    "undici": "^7.16.0",
+    "ws": "^8.18.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "@types/qrcode": "^1.5.5",
+    "@types/ws": "^8.18.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.20.0",
+    "vitest": "^3.2.4"
+  }
+}

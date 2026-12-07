@@ -1,0 +1,27 @@
+export const logs = {
+  title: '日志',
+  tabs: {
+    operation: '操作日志',
+    login: '登录日志',
+    system: '系统日志',
+  },
+  source: '模块',
+  user: '用户',
+  ip: 'IP',
+  address: '归属地',
+  agent: '客户端',
+  detail: '内容',
+  time: '时间',
+  status: {
+    Success: '成功',
+    Failed: '失败',
+  },
+  systemFile: '日志文件',
+  systemEmpty: '选择一个日志文件查看',
+  clean: '清空日志',
+  cleanConfirm: '清空全部{type}？',
+  cleaned: '日志已清空',
+  message: '信息',
+  noFiles: '没有可查看的系统日志',
+  noLogs: '暂无日志',
+};

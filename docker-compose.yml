@@ -1,0 +1,23 @@
+services:
+  ai1panel:
+    build: .
+    image: ai1panel:latest
+    container_name: ai1panel
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      # SQLite database + generated master key live here. Back up this folder.
+      - ./data:/data
+    environment:
+      TZ: Asia/Shanghai
+      # Optional: provide your own 32-byte key (64 hex chars). If empty, one is
+      # generated into /data/.master.key on first start.
+      APP_MASTER_KEY: ""
+      # Heartbeat interval of the fleet wall (ms)
+      POLL_INTERVAL_MS: "20000"
+      # auto | true | false. Use "true" behind an HTTPS reverse proxy.
+      COOKIE_SECURE: "auto"
+      # Set to "true" when running behind a reverse proxy so audit logs and the
+      # login rate limiter see the real client IP (X-Forwarded-For).
+      TRUST_PROXY: "false"

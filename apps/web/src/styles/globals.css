@@ -1,0 +1,217 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Industrial console tokens.
+ * Light "cool porcelain" / dark "graphite". One accent (cobalt), status colours
+ * reserved for real state. All text pairs meet WCAG AA on their surfaces.
+ */
+:root {
+  --bg-canvas: #f6f7f9;
+  --bg-surface: #ffffff;
+  --bg-subtle: #edf0f5;
+  --bg-inset: #f1f3f7;
+  --border-hairline: #e2e6ee;
+  --border-strong: #cdd3de;
+  --text-primary: #11141b;
+  --text-muted: #525b6d;
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-fg: #ffffff;
+  --accent-solid: #1d4ed8;
+  --accent-solid-hover: #1e40af;
+  --accent-soft: color-mix(in srgb, #1d4ed8 9%, transparent);
+  --status-ok: #15803d;
+  --status-warn: #b45309;
+  --status-danger: #b91c1c;
+  --status-idle: #6b7385;
+  --terminal-bg: #0f1218;
+  --terminal-fg: #e6e9ef;
+}
+
+.dark {
+  --bg-canvas: #0c0e12;
+  --bg-surface: #13161d;
+  --bg-subtle: #1a1e28;
+  --bg-inset: #0f1217;
+  --border-hairline: #232834;
+  --border-strong: #323949;
+  --text-primary: #f1f3f8;
+  --text-muted: #919aae;
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-fg: #0b1220;
+  --accent-solid: #2563eb;
+  --accent-solid-hover: #1d4ed8;
+  --accent-soft: color-mix(in srgb, #3b82f6 14%, transparent);
+  --status-ok: #22c55e;
+  --status-warn: #f59e0b;
+  --status-danger: #ef4444;
+  --status-idle: #7d8699;
+  --terminal-bg: #0a0c10;
+  --terminal-fg: #e6e9ef;
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-inset: var(--bg-inset);
+  --color-line: var(--border-hairline);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text-primary);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-solid: var(--accent-solid);
+  --color-accent-solid-hover: var(--accent-solid-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--status-ok);
+  --color-warn: var(--status-warn);
+  --color-danger: var(--status-danger);
+  --color-idle: var(--status-idle);
+  --color-terminal: var(--terminal-bg);
+
+  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* the only four type sizes used in the app */
+  --text-meta: 0.8125rem;
+  --text-meta--line-height: 1.25rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.375rem;
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.5rem;
+  --text-display: 1.5rem;
+  --text-display--line-height: 2rem;
+
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    min-height: 100dvh;
+  }
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border-hairline);
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+  }
+  code,
+  kbd,
+  pre {
+    font-family: var(--font-mono);
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility transition-ui {
+  transition-property: color, background-color, border-color, opacity, transform, box-shadow;
+  transition-duration: 160ms;
+  transition-timing-function: var(--ease-out-quint);
+}
+
+/* thin, quiet scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+@keyframes ai1p-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ai1p-slide-in-right {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@keyframes ai1p-pop-in {
+  from {
+    transform: translateY(4px) scale(0.98);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.anim-fade {
+  animation: ai1p-fade-in 160ms var(--ease-out-quint);
+}
+.anim-sheet {
+  animation: ai1p-slide-in-right 220ms var(--ease-out-quint);
+}
+.anim-pop {
+  animation: ai1p-pop-in 160ms var(--ease-out-quint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* xterm container fills its parent */
+.xterm-host .xterm {
+  height: 100%;
+  padding: 10px 12px;
+}
+.xterm-host .xterm-viewport {
+  background-color: var(--terminal-bg) !important;
+}
+
+/* CodeMirror sizing */
+.cm-host .cm-editor {
+  height: 100%;
+  font-size: var(--text-meta);
+}
+.cm-host .cm-editor.cm-focused {
+  outline: none;
+}
+.cm-host .cm-scroller {
+  font-family: var(--font-mono);
+  line-height: 1.6;
+}

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.local
+data/
+!data/.gitkeep
+*.db
+*.db-shm
+*.db-wal
+.master.key
+.DS_Store
+coverage/
