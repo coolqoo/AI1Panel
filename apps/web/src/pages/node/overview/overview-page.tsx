@@ -34,6 +34,14 @@ interface Sample {
   tx: number;
 }
 
+function sampleTimeMs(shotTime: string | undefined, fallback: number): number {
+  if (shotTime) {
+    const parsed = Date.parse(shotTime);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return fallback;
+}
+
 /** Polls /current and derives rates + a rolling 3-minute history client-side. */
 function useRealtime(nodeId: number) {
   const [history, setHistory] = useState<Sample[]>([]);
@@ -48,14 +56,18 @@ function useRealtime(nodeId: number) {
     const cur = q.data;
     if (!cur) return;
     const now = Date.now();
+    const t = sampleTimeMs(cur.shotTime, now);
+    if (last.current?.t === t) return;
+    const recv = cur.netBytesRecv ?? 0;
+    const sent = cur.netBytesSent ?? 0;
     let rx = 0;
     let tx = 0;
-    if (last.current && now > last.current.t) {
-      const dt = (now - last.current.t) / 1000;
-      rx = Math.max(0, (cur.netBytesRecv - last.current.recv) / dt);
-      tx = Math.max(0, (cur.netBytesSent - last.current.sent) / dt);
+    if (last.current && t > last.current.t) {
+      const dt = (t - last.current.t) / 1000;
+      rx = Math.max(0, (recv - last.current.recv) / dt);
+      tx = Math.max(0, (sent - last.current.sent) / dt);
     }
-    last.current = { t: now, sent: cur.netBytesSent, recv: cur.netBytesRecv };
+    last.current = { t, sent, recv };
     setHistory((h) => [...h, { t: now, cpu: cur.cpuUsedPercent, mem: cur.memoryUsedPercent, load: cur.loadUsagePercent, rx, tx }].slice(-WINDOW));
   }, [q.data, q.dataUpdatedAt]);
 
@@ -167,6 +179,7 @@ export default function OverviewPage() {
   const b = base.data;
   const cur = rt.current ?? b?.currentInfo;
   const lastSample = rt.history.at(-1);
+  const netMax = Math.max(1, ...rt.history.map((s) => Math.max(s.rx, s.tx)));
 
   const askRestart = async (target: 'panel' | 'system') => {
     const ok = await confirm({
@@ -263,8 +276,8 @@ export default function OverviewPage() {
                 </span>
               </div>
               <div className="relative">
-                <Sparkline values={rt.history.map((s) => s.rx)} tone="accent" height={44} />
-                <Sparkline values={rt.history.map((s) => s.tx)} tone="ok" height={44} className="absolute inset-0" max={Math.max(1, ...rt.history.map((s) => Math.max(s.rx, s.tx)))} />
+                <Sparkline values={rt.history.map((s) => s.rx)} tone="accent" height={44} max={netMax} />
+                <Sparkline values={rt.history.map((s) => s.tx)} tone="ok" height={44} className="absolute inset-0" max={netMax} />
               </div>
               <span className="tabular flex items-center gap-3 truncate text-meta text-muted">
                 <span className="flex items-center gap-0.5">

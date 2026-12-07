@@ -5,8 +5,8 @@ import { AppError } from '../../lib/errors';
 import { audited } from './_shared';
 
 export const overviewRoutes = new Hono<AppEnv>()
-  .get('/base', async (c) => c.json(await c.var.panel.get<OpDashboardBase>('/dashboard/base/default/default')))
-  .get('/current', async (c) => c.json(await c.var.panel.get<OpDashboardCurrent>('/dashboard/current/default/default')))
+  .get('/base', async (c) => c.json(await c.var.panel.get<OpDashboardBase>('/dashboard/base/all/all')))
+  .get('/current', async (c) => c.json(await c.var.panel.get<OpDashboardCurrent>('/dashboard/current/all/all')))
   .get('/top/:by', async (c) => {
     const by = c.req.param('by');
     if (by !== 'cpu' && by !== 'mem') throw new AppError('VALIDATION', 'by must be cpu or mem');

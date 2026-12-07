@@ -129,15 +129,21 @@ describe('servers + fleet', () => {
     expect(JSON.stringify(hmacNode)).not.toContain(DEFAULT_PROFILES[0]!.apiKey);
   });
 
-  it('aggregates heartbeats with per-node degradation', async () => {
+  it('aggregates heartbeats with per-node degradation and network rates', async () => {
+    await api('/api/fleet/refresh', { body: {} });
+    await new Promise((r) => setTimeout(r, 25));
     await api('/api/fleet/refresh', { body: {} });
     const o = (await api<FleetOverview>('/api/fleet/overview')).body;
     expect(o.summary.total).toBe(3);
     const byName = Object.fromEntries(o.nodes.map((n) => [n.node.name, n]));
     expect(byName.HK!.heartbeat.status).toBe('online');
     expect(byName.HK!.node.resolvedAuthMode).toBe('hmac-sha256');
+    expect(byName.HK!.heartbeat.metrics!.netRxRate).toBeGreaterThan(0);
+    expect(byName.HK!.heartbeat.metrics!.netTxRate).toBeGreaterThan(0);
     expect(byName.SG!.heartbeat.status).toBe('degraded');
     expect(byName.SG!.node.resolvedAuthMode).toBe('md5');
+    expect(byName.SG!.heartbeat.metrics!.netRxRate).toBeGreaterThan(0);
+    expect(byName.SG!.heartbeat.metrics!.netTxRate).toBeGreaterThan(0);
     expect(byName.Offline!.heartbeat.status).toBe('offline');
     expect(byName.HK!.heartbeat.info?.hostname).toBe('hk-prod-01');
     expect(o.summary.offline).toBe(1);
@@ -145,6 +151,16 @@ describe('servers + fleet', () => {
 
   it('proxies node modules', async () => {
     const id = hmacNode.id;
+    const overviewBase = await api<{ currentInfo: { netBytesRecv: number; netBytesSent: number; ioReadBytes: number } }>(`/api/nodes/${id}/overview/base`);
+    expect(overviewBase.status).toBe(200);
+    expect(overviewBase.body.currentInfo.netBytesRecv).toBeGreaterThan(0);
+    expect(overviewBase.body.currentInfo.netBytesSent).toBeGreaterThan(0);
+    expect(overviewBase.body.currentInfo.ioReadBytes).toBeGreaterThan(0);
+    const overviewCur = await api<{ netBytesRecv: number; netBytesSent: number }>(`/api/nodes/${id}/overview/current`);
+    expect(overviewCur.status).toBe(200);
+    expect(overviewCur.body.netBytesRecv).toBeGreaterThan(overviewBase.body.currentInfo.netBytesRecv);
+    expect(overviewCur.body.netBytesSent).toBeGreaterThan(overviewBase.body.currentInfo.netBytesSent);
+
     const cts = await api<{ items: { name: string; state: string; imageName: string }[]; total: number }>(`/api/nodes/${id}/containers/search`, { body: { page: 1, pageSize: 50 } });
     expect(cts.body.total).toBeGreaterThan(3);
     await api(`/api/nodes/${id}/containers/operate`, { body: { names: ['uptime-kuma'], operation: 'start' } });

@@ -258,9 +258,11 @@ export function startMockPanel(profile: MockProfile, port = 0): Promise<MockHand
     res.end(JSON.stringify({ code: status, message, data: null }));
   };
 
-  const current = () => {
+  const current = (ioOption = 'all', netOption = 'all') => {
     state.netSent += Math.floor(200_000 + Math.random() * 600_000);
     state.netRecv += Math.floor(500_000 + Math.random() * 1_500_000);
+    const hasIo = ioOption === 'all' || ioOption === 'vda';
+    const hasNet = netOption === 'all' || netOption === 'eth0';
     const memTotal = profile.memTotalGb * GB;
     const memPercent = wave(profile.memBase, 4, 40_000);
     const cpu = wave(profile.cpuBase, profile.cpuBase * 0.35, 23_000);
@@ -286,18 +288,18 @@ export function startMockPanel(profile: MockProfile, port = 0): Promise<MockHand
       swapMemoryTotal: 2 * GB,
       swapMemoryUsed: 0.3 * GB,
       swapMemoryUsedPercent: 15,
-      ioReadBytes: 120 * GB,
-      ioWriteBytes: 340 * GB,
+      ioReadBytes: hasIo ? 120 * GB : 0,
+      ioWriteBytes: hasIo ? 340 * GB : 0,
       diskData: [
         { path: '/', type: 'ext4', device: '/dev/vda1', total: diskTotal, used: Math.floor((diskTotal * profile.diskPercent) / 100), free: Math.floor((diskTotal * (100 - profile.diskPercent)) / 100), usedPercent: profile.diskPercent, inodesUsedPercent: 12 },
         { path: '/data', type: 'xfs', device: '/dev/vdb1', total: 500 * GB, used: 180 * GB, free: 320 * GB, usedPercent: 36, inodesUsedPercent: 3 },
       ],
-      netBytesSent: state.netSent,
-      netBytesRecv: state.netRecv,
+      netBytesSent: hasNet ? state.netSent : 0,
+      netBytesRecv: hasNet ? state.netRecv : 0,
       shotTime: iso(),
     };
   };
-  const base = () => ({
+  const base = (ioOption = 'all', netOption = 'all') => ({
     websiteNumber: state.websites.length,
     databaseNumber: 2,
     cronjobNumber: state.cronjobs.length,
@@ -315,7 +317,7 @@ export function startMockPanel(profile: MockProfile, port = 0): Promise<MockHand
     cpuCores: profile.cores,
     cpuLogicalCores: profile.cores * 2,
     cpuModelName: 'AMD EPYC 7763 64-Core Processor',
-    currentInfo: current(),
+    currentInfo: current(ioOption, netOption),
   });
   const procs = (by: 'cpu' | 'mem') =>
     [
@@ -337,8 +339,6 @@ export function startMockPanel(profile: MockProfile, port = 0): Promise<MockHand
 
   type Handler = (body: Json, req: IncomingMessage, res: ServerResponse, url: URL, raw: Buffer) => unknown | Promise<unknown>;
   const routes: Record<string, Handler> = {
-    'GET /dashboard/base/default/default': () => base(),
-    'GET /dashboard/current/default/default': () => current(),
     'GET /dashboard/current/top/cpu': () => procs('cpu'),
     'GET /dashboard/current/top/mem': () => procs('mem'),
     'POST /dashboard/system/restart/1panel': () => void state.restarts.push('1panel'),
@@ -722,6 +722,11 @@ export function startMockPanel(profile: MockProfile, port = 0): Promise<MockHand
 
     // dynamic routes
     let key = `${req.method} ${path}`;
+    const dashMatch = /^\/dashboard\/(base|current)\/([^/]+)\/([^/]+)$/.exec(path);
+    if (req.method === 'GET' && dashMatch) {
+      const [, kind, ioOption, netOption] = dashMatch;
+      return ok(res, kind === 'base' ? base(ioOption, netOption) : current(ioOption, netOption));
+    }
     const nginxMatch = /^\/websites\/(\d+)\/config\/openresty$/.exec(path);
     if (req.method === 'GET' && nginxMatch) {
       const w = state.websites.find((x) => x.id === Number(nginxMatch[1]));

@@ -28,6 +28,14 @@ function emptyHeartbeat(nodeId: number): NodeHeartbeat {
   return { nodeId, status: 'unknown', latencyMs: null, checkedAt: null, error: null, info: null, metrics: null, history: [] };
 }
 
+function sampleTimeMs(shotTime: string | undefined, fallback: number): number {
+  if (shotTime) {
+    const parsed = Date.parse(shotTime);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return fallback;
+}
+
 function pickRootDisk(cur: OpDashboardCurrent) {
   const disks = cur.diskData ?? [];
   return disks.find((d) => d.path === '/') ?? disks[0] ?? null;
@@ -147,12 +155,12 @@ export class FleetPoller {
       const needInfo = !state.heartbeat.info || started - state.infoFetchedAt > 10 * 60_000;
       let current: OpDashboardCurrent;
       if (needInfo) {
-        const base = await client.get<OpDashboardBase>('/dashboard/base/default/default', { timeoutMs: PROBE_TIMEOUT });
+        const base = await client.get<OpDashboardBase>('/dashboard/base/all/all', { timeoutMs: PROBE_TIMEOUT });
         state.heartbeat.info = toInfo(base);
         state.infoFetchedAt = started;
         current = base.currentInfo;
       } else {
-        current = await client.get<OpDashboardCurrent>('/dashboard/current/default/default', { timeoutMs: PROBE_TIMEOUT });
+        current = await client.get<OpDashboardCurrent>('/dashboard/current/all/all', { timeoutMs: PROBE_TIMEOUT });
       }
       const latency = Date.now() - started;
       const metrics = this.toMetrics(current, state);
@@ -185,15 +193,17 @@ export class FleetPoller {
   }
 
   private toMetrics(cur: OpDashboardCurrent, state: NodeState): NodeMetrics {
-    const t = Date.now();
+    const t = sampleTimeMs(cur.shotTime, Date.now());
+    const recv = cur.netBytesRecv ?? 0;
+    const sent = cur.netBytesSent ?? 0;
     let rx = 0;
     let tx = 0;
     if (state.lastNet && t > state.lastNet.t) {
       const dt = (t - state.lastNet.t) / 1000;
-      rx = Math.max(0, (cur.netBytesRecv - state.lastNet.recv) / dt);
-      tx = Math.max(0, (cur.netBytesSent - state.lastNet.sent) / dt);
+      rx = Math.max(0, (recv - state.lastNet.recv) / dt);
+      tx = Math.max(0, (sent - state.lastNet.sent) / dt);
     }
-    state.lastNet = { t, sent: cur.netBytesSent ?? 0, recv: cur.netBytesRecv ?? 0 };
+    state.lastNet = { t, sent, recv };
     const disk = pickRootDisk(cur);
     return {
       cpuPercent: cur.cpuUsedPercent ?? 0,
@@ -219,7 +229,7 @@ export async function testConnection(target: PanelTarget): Promise<ServerTestRes
   const started = Date.now();
   const client = new OnePanelClient({ ...target, resolvedAuthMode: null });
   try {
-    const base = await client.get<OpDashboardBase>('/dashboard/base/default/default', { timeoutMs: 8_000 });
+    const base = await client.get<OpDashboardBase>('/dashboard/base/all/all', { timeoutMs: 8_000 });
     const info = toInfo(base);
     return {
       ok: true,
