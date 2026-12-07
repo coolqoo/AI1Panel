@@ -248,7 +248,13 @@ export interface OpAppInstalled {
   serviceName: string;
 }
 
-export type AppOperation = 'start' | 'stop' | 'restart' | 'rebuild' | 'sync' | 'delete';
+export interface OpAppVersion {
+  detailId: number;
+  version: string;
+  dockerCompose: string;
+}
+
+export type AppOperation = 'start' | 'stop' | 'restart' | 'rebuild' | 'sync' | 'upgrade' | 'delete';
 
 export interface OpAppItem {
   id: number;

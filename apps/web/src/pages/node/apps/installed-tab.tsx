@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, Hammer, MoreHorizontal, Play, RefreshCcw, RotateCcw, Square, Trash2 } from 'lucide-react';
+import { ArrowUpCircle, ExternalLink, Hammer, MoreHorizontal, Play, RefreshCcw, RotateCcw, Square, Trash2 } from 'lucide-react';
 import { formatDateTime, t, type AppOperation, type OpAppInstalled } from '@ai1panel/shared';
 import { nodeApi } from '@/lib/api';
 import { qk, useAction, useNodeId } from '@/lib/hooks';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Segmented } from '@/components/ui/segmented';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { Tooltip } from '@/components/ui/tooltip';
-import { EmptyState, ErrorState, LoadingRows, Mono, Pagination, Panel, SearchInput, Status } from '@/components/ops/primitives';
+import { EmptyState, ErrorState, LoadingRows, Mono, Pagination, Panel, SearchInput, Spinner, Status } from '@/components/ops/primitives';
 import { appTone, isTransient, useDebounced } from './shared';
+import { AppUpgradeSheet } from './upgrade-sheet';
 
 const PAGE_SIZE = 20;
 
@@ -30,25 +32,39 @@ export function InstalledTab() {
   const confirm = useConfirm();
   const [search, setSearch] = useState('');
   const name = useDebounced(search.trim());
+  const [filter, setFilter] = useState<'all' | 'updatable'>('all');
   const [page, setPage] = useState(1);
+  const [upgrading, setUpgrading] = useState<OpAppInstalled | null>(null);
 
-  useEffect(() => setPage(1), [name]);
+  useEffect(() => setPage(1), [name, filter]);
 
   const q = useQuery({
-    queryKey: qk.node(nodeId, 'apps', 'installed', { page, name }),
-    queryFn: () => nodeApi<{ items: OpAppInstalled[]; total: number }>(nodeId, 'apps/installed', { page, pageSize: PAGE_SIZE, name }),
+    queryKey: qk.node(nodeId, 'apps', 'installed', { page, name, update: filter === 'updatable' }),
+    queryFn: () =>
+      nodeApi<{ items: OpAppInstalled[]; total: number }>(nodeId, 'apps/installed', {
+        page,
+        pageSize: PAGE_SIZE,
+        name,
+        update: filter === 'updatable',
+      }),
     placeholderData: (prev) => prev,
-    // keep polling while an app is mid-transition (installing, restarting...)
+    // keep polling while an app is mid-transition (installing, restarting, upgrading...)
     refetchInterval: (query) => (query.state.data?.items.some((a) => isTransient(a.status)) ? 3_000 : false),
   });
 
   const op = useAction(
-    (v: { app: OpAppInstalled; operate: AppOperation }) => nodeApi(nodeId, 'apps/installed/op', { installId: v.app.id, operate: v.operate, name: v.app.name }),
+    (v: { app: OpAppInstalled; operate: Exclude<AppOperation, 'upgrade'> }) =>
+      nodeApi(nodeId, 'apps/installed/op', { installId: v.app.id, operate: v.operate, name: v.app.name }),
     {
       success: (v) => (v.operate === 'delete' ? t('apps.uninstalled') : t('apps.opStarted', { op: t(`apps.op.${v.operate}`) })),
       invalidate: [qk.node(nodeId, 'apps')],
     },
   );
+
+  const syncStore = useAction(() => nodeApi(nodeId, 'apps/sync/remote', {}), {
+    success: t('apps.syncStoreStarted'),
+    invalidate: [qk.node(nodeId, 'apps')],
+  });
 
   const onUninstall = async (app: OpAppInstalled) => {
     const ok = await confirm({
@@ -63,13 +79,32 @@ export function InstalledTab() {
   const items = q.data?.items ?? [];
 
   return (
-    <Panel actions={<SearchInput value={search} onChange={setSearch} placeholder={t('apps.searchPlaceholder')} />}>
+    <Panel
+      actions={
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <SearchInput value={search} onChange={setSearch} placeholder={t('apps.searchPlaceholder')} />
+          <Segmented
+            value={filter}
+            onChange={setFilter}
+            aria-label={t('apps.tabs.installed')}
+            options={[
+              { value: 'all', label: t('apps.filterAll') },
+              { value: 'updatable', label: t('apps.filterUpdatable') },
+            ]}
+          />
+          <Button variant="secondary" size="sm" disabled={syncStore.isPending} onClick={() => syncStore.mutate()}>
+            {syncStore.isPending ? <Spinner /> : <RefreshCcw />}
+            {t('apps.syncStore')}
+          </Button>
+        </div>
+      }
+    >
       {q.error && !q.data ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : q.isLoading ? (
         <LoadingRows />
       ) : items.length === 0 ? (
-        name ? <EmptyState title={t('apps.noMatch')} /> : <EmptyState title={t('apps.empty')} body={t('apps.emptyBody')} />
+        name || filter === 'updatable' ? <EmptyState title={t('apps.noMatch')} /> : <EmptyState title={t('apps.empty')} body={t('apps.emptyBody')} />
       ) : (
         <>
           <Table>
@@ -127,6 +162,19 @@ export function InstalledTab() {
                     </Td>
                     <Td className="text-right">
                       <div className="flex items-center justify-end gap-0.5">
+                        {app.canUpdate && (
+                          <Tooltip content={t('apps.op.upgrade')}>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              disabled={busy}
+                              aria-label={t('apps.op.upgrade')}
+                              onClick={() => setUpgrading(app)}
+                            >
+                              <ArrowUpCircle />
+                            </Button>
+                          </Tooltip>
+                        )}
                         <Tooltip content={running ? t('apps.op.stop') : t('apps.op.start')}>
                           <Button
                             variant="ghost"
@@ -150,6 +198,9 @@ export function InstalledTab() {
                                 {t('apps.webUI')}
                               </DropdownMenuItem>
                             )}
+                            <DropdownMenuItem icon={<ArrowUpCircle />} disabled={busy || !app.canUpdate} onSelect={() => setUpgrading(app)}>
+                              {t('apps.op.upgrade')}
+                            </DropdownMenuItem>
                             <DropdownMenuItem icon={<RotateCcw />} disabled={busy} onSelect={() => op.mutate({ app, operate: 'restart' })}>
                               {t('apps.op.restart')}
                             </DropdownMenuItem>
@@ -175,6 +226,7 @@ export function InstalledTab() {
           <Pagination page={page} pageSize={PAGE_SIZE} total={q.data?.total ?? 0} onChange={setPage} />
         </>
       )}
+      <AppUpgradeSheet nodeId={nodeId} target={upgrading} onClose={() => setUpgrading(null)} />
     </Panel>
   );
 }

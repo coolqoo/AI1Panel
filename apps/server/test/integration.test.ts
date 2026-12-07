@@ -145,11 +145,23 @@ describe('servers + fleet', () => {
 
   it('proxies node modules', async () => {
     const id = hmacNode.id;
-    const cts = await api<{ items: { name: string; state: string }[]; total: number }>(`/api/nodes/${id}/containers/search`, { body: { page: 1, pageSize: 50 } });
+    const cts = await api<{ items: { name: string; state: string; imageName: string }[]; total: number }>(`/api/nodes/${id}/containers/search`, { body: { page: 1, pageSize: 50 } });
     expect(cts.body.total).toBeGreaterThan(3);
     await api(`/api/nodes/${id}/containers/operate`, { body: { names: ['uptime-kuma'], operation: 'start' } });
-    const after = await api<{ items: { name: string; state: string }[] }>(`/api/nodes/${id}/containers/search`, { body: { page: 1, pageSize: 50, name: 'uptime' } });
+    const after = await api<{ items: { name: string; state: string; imageName: string }[] }>(`/api/nodes/${id}/containers/search`, { body: { page: 1, pageSize: 50, name: 'uptime' } });
     expect(after.body.items[0]!.state).toBe('running');
+
+    const upCt = await api(`/api/nodes/${id}/containers/upgrade`, {
+      body: { names: ['uptime-kuma'], image: 'louislam/uptime-kuma:1.23.16', forcePull: true },
+    });
+    expect(upCt.status).toBe(200);
+    const upgradedCt = await api<{ items: { name: string; imageName: string }[] }>(`/api/nodes/${id}/containers/search`, { body: { page: 1, pageSize: 50, name: 'uptime' } });
+    expect(upgradedCt.body.items[0]!.imageName).toBe('louislam/uptime-kuma:1.23.16');
+
+    const composes = await api<{ items: { name: string; path: string }[] }>(`/api/nodes/${id}/containers/compose/search`, { body: {} });
+    const cp = composes.body.items[0]!;
+    expect((await api(`/api/nodes/${id}/containers/compose/operate`, { body: { name: cp.name, path: cp.path, operation: 'rebuild', forcePull: true } })).status).toBe(200);
+    expect((await api(`/api/nodes/${id}/containers/compose/update`, { body: { name: cp.name, path: cp.path, content: 'services:\n  prometheus:\n    image: prom/prometheus:v2.55.0\n', forcePull: true } })).status).toBe(200);
 
     const sites = await api<{ items: { id: number; primaryDomain: string }[] }>(`/api/nodes/${id}/websites/search`, { body: {} });
     const nginx = await api<{ content: string }>(`/api/nodes/${id}/websites/${sites.body.items[0]!.id}/nginx`);
@@ -173,8 +185,47 @@ describe('servers + fleet', () => {
     const jobs2 = await api<{ items: { id: number }[]; total: number }>(`/api/nodes/${id}/cronjobs/search`, { body: {} });
     expect(jobs2.body.total).toBe(jobs.body.items.length + 1);
 
-    const apps = await api<{ items: unknown[] }>(`/api/nodes/${id}/apps/installed`, { body: {} });
+    const apps = await api<{ items: { id: number; name: string; version: string; canUpdate: boolean }[] }>(`/api/nodes/${id}/apps/installed`, { body: {} });
     expect(apps.body.items.length).toBeGreaterThan(0);
+    const updatable = await api<{ items: { id: number; name: string; version: string; canUpdate: boolean }[] }>(`/api/nodes/${id}/apps/installed`, { body: { update: true } });
+    expect(updatable.body.items.length).toBeGreaterThan(0);
+    const mysqlApp = updatable.body.items.find((a) => a.name === 'mysql')!;
+    expect(mysqlApp.canUpdate).toBe(true);
+
+    const versions = await api<{ detailId: number; version: string; dockerCompose: string }[]>(`/api/nodes/${id}/apps/installed/update/versions`, {
+      body: { appInstallId: mysqlApp.id },
+    });
+    expect(versions.status).toBe(200);
+    expect(versions.body.length).toBeGreaterThanOrEqual(2);
+    expect(versions.body[0]!.dockerCompose).toContain('mysql:');
+
+    const secondVer = versions.body[1]!;
+    const switched = await api<{ detailId: number; version: string; dockerCompose: string }[]>(`/api/nodes/${id}/apps/installed/update/versions`, {
+      body: { appInstallId: mysqlApp.id, updateVersion: secondVer.version },
+    });
+    expect(switched.body.find((v) => v.version === secondVer.version)!.dockerCompose).toContain(secondVer.version);
+
+    // upgrade without detailId must fail validation
+    expect((await api(`/api/nodes/${id}/apps/installed/op`, { body: { installId: mysqlApp.id, operate: 'upgrade', name: mysqlApp.name } })).status).toBe(400);
+
+    const upApp = await api(`/api/nodes/${id}/apps/installed/op`, {
+      body: {
+        installId: mysqlApp.id,
+        operate: 'upgrade',
+        name: mysqlApp.name,
+        detailId: versions.body[0]!.detailId,
+        targetVersion: versions.body[0]!.version,
+        backup: true,
+        pullImage: true,
+      },
+    });
+    expect(upApp.status).toBe(200);
+    const appsAfter = await api<{ items: { id: number; name: string; version: string; canUpdate: boolean }[] }>(`/api/nodes/${id}/apps/installed`, { body: { name: 'mysql' } });
+    expect(appsAfter.body.items[0]!.version).toBe(versions.body[0]!.version);
+    expect(appsAfter.body.items[0]!.canUpdate).toBe(false);
+
+    expect((await api(`/api/nodes/${id}/apps/sync/remote`, { body: {} })).status).toBe(200);
+
     const ops = await api<{ total: number }>(`/api/nodes/${id}/logs/operation`, { body: {} });
     expect(ops.body.total).toBeGreaterThan(0);
 
@@ -224,6 +275,10 @@ describe('servers + fleet', () => {
     const logs = await api<{ items: { action: string }[] }>('/api/audit-logs?pageSize=100');
     const actions = logs.body.items.map((l) => l.action);
     expect(actions).toContain('container.start');
+    expect(actions).toContain('container.upgrade');
+    expect(actions).toContain('compose.rebuildPull');
+    expect(actions).toContain('app.upgrade');
+    expect(actions).toContain('app.storeSync');
     expect(actions).toContain('server.create');
     expect(actions).toContain('auth.login');
     expect(actions).toContain('terminal.open.local');

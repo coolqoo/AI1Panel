@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { FileCode, MoreHorizontal, Play, PowerOff, RefreshCw, RotateCcw, ScrollText, Square, Trash2 } from 'lucide-react';
+import { ArrowUpCircle, FileCode, MoreHorizontal, Play, PowerOff, RefreshCw, RotateCcw, ScrollText, Square, Trash2 } from 'lucide-react';
 import { formatDateTime, t, type ComposeOperation, type OpCompose } from '@ai1panel/shared';
 import { nodeApi } from '@/lib/api';
 import { qk, useAction } from '@/lib/hooks';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm';
 import { Dialog, DialogClose, SheetContent } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Switch } from '@/components/ui/switch';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { Tooltip } from '@/components/ui/tooltip';
 import { CodeEditor } from '@/components/ops/code-editor';
@@ -29,12 +30,14 @@ function YamlSheet({ nodeId, target, onClose }: { nodeId: number; target: OpComp
     gcTime: 0,
   });
   const [draft, setDraft] = useState<string | null>(null);
+  const [forcePull, setForcePull] = useState(false);
   useEffect(() => {
     setDraft(null);
+    setForcePull(false);
   }, [target?.path]);
 
   const save = useAction(
-    (v: { name: string; path: string; content: string; env: string }) => nodeApi(nodeId, 'containers/compose/update', v),
+    (v: { name: string; path: string; content: string; env: string; forcePull: boolean }) => nodeApi(nodeId, 'containers/compose/update', v),
     { success: t('containers.compose.saved'), invalidate: [qk.node(nodeId, 'containers')], onSuccess: onClose },
   );
   const original = q.data?.content ?? '';
@@ -42,7 +45,7 @@ function YamlSheet({ nodeId, target, onClose }: { nodeId: number; target: OpComp
   const dirty = draft !== null && draft !== original;
   const doSave = () => {
     if (!target || !q.data || save.isPending || !content.trim()) return;
-    save.mutate({ name: target.name, path: target.path, content, env: target.env ?? '' });
+    save.mutate({ name: target.name, path: target.path, content, env: target.env ?? '', forcePull });
   };
 
   return (
@@ -54,14 +57,20 @@ function YamlSheet({ nodeId, target, onClose }: { nodeId: number; target: OpComp
           description={dirty ? t('containers.compose.unsaved') : target.path}
           bodyClassName="flex flex-col p-0"
           footer={
-            <>
-              <DialogClose asChild>
-                <Button variant="secondary">{t('common.cancel')}</Button>
-              </DialogClose>
-              <Button variant="primary" disabled={!q.data || save.isPending || !content.trim()} onClick={doSave}>
-                {save.isPending ? t('common.saving') : t('common.save')}
-              </Button>
-            </>
+            <div className="flex w-full flex-wrap items-center justify-between gap-3">
+              <label className="flex cursor-pointer items-center gap-2 text-meta text-muted">
+                <Switch checked={forcePull} onCheckedChange={setForcePull} />
+                {t('containers.compose.forcePull')}
+              </label>
+              <div className="flex items-center gap-2">
+                <DialogClose asChild>
+                  <Button variant="secondary">{t('common.cancel')}</Button>
+                </DialogClose>
+                <Button variant="primary" disabled={!q.data || save.isPending || !content.trim()} onClick={doSave}>
+                  {save.isPending ? t('common.saving') : t('common.save')}
+                </Button>
+              </div>
+            </div>
           }
         >
           {q.error ? (
@@ -94,14 +103,19 @@ export function ComposeTab({ nodeId }: { nodeId: number }) {
   });
 
   const operate = useAction(
-    (v: { name: string; path: string; operation: ComposeOperation }) => nodeApi(nodeId, 'containers/compose/operate', v),
+    (v: { name: string; path: string; operation: ComposeOperation; forcePull?: boolean }) => nodeApi(nodeId, 'containers/compose/operate', v),
     {
-      success: (v) => (v.operation === 'delete' ? t('common.deleted') : t('common.operationDone')),
+      success: (v) =>
+        v.operation === 'delete'
+          ? t('common.deleted')
+          : v.operation === 'rebuild' && v.forcePull
+            ? t('containers.compose.rebuildPullStarted')
+            : t('common.operationDone'),
       invalidate: [qk.node(nodeId, 'containers')],
     },
   );
 
-  const run = async (c: OpCompose, operation: ComposeOperation) => {
+  const run = async (c: OpCompose, operation: ComposeOperation, forcePull = false) => {
     if (operation === 'delete' || operation === 'down') {
       const ok = await confirm({
         title: operation === 'delete' ? t('common.dangerConfirmTitle') : t('containers.compose.down'),
@@ -111,7 +125,7 @@ export function ComposeTab({ nodeId }: { nodeId: number }) {
       });
       if (!ok) return;
     }
-    operate.mutate({ name: c.name, path: c.path, operation });
+    operate.mutate({ name: c.name, path: c.path, operation, forcePull });
   };
 
   return (
@@ -209,6 +223,9 @@ export function ComposeTab({ nodeId }: { nodeId: number }) {
                             </DropdownMenuItem>
                             <DropdownMenuItem icon={<RefreshCw />} onSelect={() => void run(c, 'rebuild')}>
                               {t('containers.compose.rebuild')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem icon={<ArrowUpCircle />} onSelect={() => void run(c, 'rebuild', true)}>
+                              {t('containers.compose.rebuildPull')}
                             </DropdownMenuItem>
                             <DropdownMenuItem icon={<PowerOff />} onSelect={() => void run(c, 'down')}>
                               {t('containers.compose.down')}

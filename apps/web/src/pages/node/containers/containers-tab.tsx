@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { FileSearch, MoreHorizontal, Pause, Play, RotateCcw, ScrollText, Square, SquareTerminal, Trash2, Zap } from 'lucide-react';
+import { ArrowUpCircle, FileSearch, MoreHorizontal, Pause, Play, RotateCcw, ScrollText, Square, SquareTerminal, Trash2, Zap } from 'lucide-react';
 import {
   formatBytes,
   formatPercent,
@@ -14,9 +14,11 @@ import { nodeApi } from '@/lib/api';
 import { qk, useAction } from '@/lib/hooks';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm';
-import { Dialog, SheetContent } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, SheetContent } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Field, Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { Tooltip } from '@/components/ui/tooltip';
 import { CodeEditor } from '@/components/ops/code-editor';
@@ -75,6 +77,83 @@ function InspectSheet({ nodeId, target, onClose }: { nodeId: number; target: OpC
   );
 }
 
+function UpgradeContainerDialog({ nodeId, target, onClose }: { nodeId: number; target: OpContainer | null; onClose: () => void }) {
+  const [image, setImage] = useState('');
+  const [forcePull, setForcePull] = useState(true);
+
+  useEffect(() => {
+    if (target) {
+      setImage(target.imageName);
+      setForcePull(true);
+    }
+  }, [target]);
+
+  const upgrade = useAction(
+    (v: { names: string[]; image: string; forcePull: boolean }) => nodeApi(nodeId, 'containers/upgrade', v),
+    {
+      success: (v) => t('containers.upgradeStarted', { name: v.names[0] ?? '' }),
+      invalidate: [qk.node(nodeId, 'containers')],
+      onSuccess: onClose,
+    },
+  );
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!target || !image.trim() || upgrade.isPending) return;
+    upgrade.mutate({ names: [target.name], image: image.trim(), forcePull });
+  };
+
+  return (
+    <Dialog open={!!target} onOpenChange={(o) => !o && !upgrade.isPending && onClose()}>
+      {target && (
+        <DialogContent
+          title={t('containers.upgradeTitle')}
+          description={t('containers.upgradeDesc', { name: target.name })}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button variant="secondary" disabled={upgrade.isPending}>
+                  {t('common.cancel')}
+                </Button>
+              </DialogClose>
+              <Button variant="primary" type="submit" form="container-upgrade-form" disabled={!image.trim() || upgrade.isPending}>
+                {upgrade.isPending ? t('containers.upgrading') : t('containers.upgradeSubmit')}
+              </Button>
+            </>
+          }
+        >
+          <form id="container-upgrade-form" onSubmit={onSubmit} className="flex flex-col gap-4">
+            {(target.isFromApp || target.isFromCompose) && (
+              <div className="rounded-md border border-line bg-subtle px-3 py-2 text-meta text-muted">
+                {target.isFromApp
+                  ? t('containers.upgradeFromAppHint', { name: target.appName || target.appInstallName || target.name })
+                  : t('containers.upgradeFromComposeHint')}
+              </div>
+            )}
+            <Field label={t('containers.upgradeImage')} htmlFor="container-upgrade-image">
+              <Input
+                id="container-upgrade-image"
+                value={image}
+                onChange={(e) => setImage(e.target.value)}
+                placeholder={t('containers.upgradeImagePlaceholder')}
+                className="font-mono"
+                autoFocus
+              />
+            </Field>
+            <label className="flex cursor-pointer items-start justify-between gap-4 rounded-md border border-line bg-inset px-3 py-2.5">
+              <span className="min-w-0">
+                <span className="block text-body font-medium text-fg">{t('containers.upgradeForcePull')}</span>
+                <span className="block text-meta text-muted">{t('containers.upgradeForcePullHint')}</span>
+              </span>
+              <Switch checked={forcePull} onCheckedChange={setForcePull} className="mt-0.5" />
+            </label>
+          </form>
+        </DialogContent>
+      )}
+    </Dialog>
+  );
+}
+
 export function ContainersTab({ nodeId }: { nodeId: number }) {
   const navigate = useNavigate();
   const confirm = useConfirm();
@@ -83,6 +162,7 @@ export function ContainersTab({ nodeId }: { nodeId: number }) {
   const [page, setPage] = useState(1);
   const [logs, setLogs] = useState<LogTarget | null>(null);
   const [inspect, setInspect] = useState<OpContainer | null>(null);
+  const [upgrading, setUpgrading] = useState<OpContainer | null>(null);
   const debounced = useDebounced(name.trim());
 
   const q = useQuery({
@@ -251,6 +331,9 @@ export function ContainersTab({ nodeId }: { nodeId: number }) {
                               {t('containers.op.kill')}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
+                            <DropdownMenuItem icon={<ArrowUpCircle />} onSelect={() => setUpgrading(c)}>
+                              {t('containers.op.upgrade')}
+                            </DropdownMenuItem>
                             <DropdownMenuItem icon={<FileSearch />} onSelect={() => setInspect(c)}>
                               {t('containers.inspect')}
                             </DropdownMenuItem>
@@ -278,6 +361,7 @@ export function ContainersTab({ nodeId }: { nodeId: number }) {
       </TableShell>
       <LogsSheet nodeId={nodeId} target={logs} onClose={() => setLogs(null)} />
       <InspectSheet nodeId={nodeId} target={inspect} onClose={() => setInspect(null)} />
+      <UpgradeContainerDialog nodeId={nodeId} target={upgrading} onClose={() => setUpgrading(null)} />
     </Panel>
   );
 }

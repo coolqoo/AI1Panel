@@ -16,16 +16,23 @@ const operateSchema = z.object({
   names: z.array(z.string().min(1)).min(1).max(100),
   operation: z.enum(['start', 'stop', 'restart', 'kill', 'pause', 'unpause', 'remove']),
 });
+const containerUpgrade = z.object({
+  names: z.array(z.string().trim().min(1)).min(1).max(100),
+  image: z.string().trim().min(1).max(300),
+  forcePull: z.boolean().default(false),
+});
 const composeOperate = z.object({
   name: z.string().min(1),
   path: z.string().default(''),
   operation: z.enum(['up', 'start', 'restart', 'stop', 'down', 'delete', 'rebuild']),
+  forcePull: z.boolean().default(false),
 });
 const composeUpdate = z.object({
   name: z.string().min(1),
   path: z.string().min(1),
   content: z.string().min(1),
   env: z.string().default(''),
+  forcePull: z.boolean().default(false),
 });
 const namesSchema = z.object({ names: z.array(z.string().min(1)).min(1), force: z.boolean().default(false) });
 
@@ -60,6 +67,13 @@ export const containerRoutes = new Hono<AppEnv>()
     const body = await parseJson(c, operateSchema);
     await audited(c, `container.${body.operation}`, body.names.join(', '), () =>
       c.var.panel.post('/containers/operate', { ...body, taskID: uuid() }, { timeoutMs: 60_000 }),
+    );
+    return c.json({ ok: true });
+  })
+  .post('/upgrade', async (c) => {
+    const body = await parseJson(c, containerUpgrade);
+    await audited(c, 'container.upgrade', `${body.names.join(', ')} -> ${body.image}`, () =>
+      c.var.panel.post('/containers/upgrade', { ...body, taskID: uuid() }, { timeoutMs: 120_000 }),
     );
     return c.json({ ok: true });
   })
@@ -135,10 +149,11 @@ export const containerRoutes = new Hono<AppEnv>()
   })
   .post('/compose/operate', async (c) => {
     const body = await parseJson(c, composeOperate);
-    await audited(c, `compose.${body.operation}`, body.name, () =>
+    const action = body.operation === 'rebuild' && body.forcePull ? 'compose.rebuildPull' : `compose.${body.operation}`;
+    await audited(c, action, body.name, () =>
       c.var.panel.post(
         '/containers/compose/operate',
-        { ...body, taskID: uuid(), withFile: body.operation === 'delete', force: false, forcePull: false },
+        { ...body, taskID: uuid(), withFile: body.operation === 'delete', force: false },
         { timeoutMs: 120_000 },
       ),
     );
@@ -153,7 +168,7 @@ export const containerRoutes = new Hono<AppEnv>()
   .post('/compose/update', async (c) => {
     const body = await parseJson(c, composeUpdate);
     await audited(c, 'compose.update', body.name, () =>
-      c.var.panel.post('/containers/compose/update', { ...body, taskID: uuid(), forcePull: false }, { timeoutMs: 120_000 }),
+      c.var.panel.post('/containers/compose/update', { ...body, taskID: uuid() }, { timeoutMs: 120_000 }),
     );
     return c.json({ ok: true });
   })

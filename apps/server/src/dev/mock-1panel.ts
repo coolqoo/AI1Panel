@@ -370,6 +370,22 @@ export function startMockPanel(profile: MockProfile, port = 0): Promise<MockHand
       }
       return null;
     },
+    'POST /containers/upgrade': (b, _q, res) => {
+      const names = (b.names as string[]) ?? [];
+      const image = String(b.image ?? '').trim();
+      if (!names.length || !image) return fail(res, 400, 'names and image are required');
+      for (const n of names) {
+        const ct = state.containers.find((c) => c.name === n);
+        if (!ct) return fail(res, 500, `container ${n} not found`);
+        ct.imageName = image;
+        ct.state = 'running';
+        ct.runTime = '1 minute';
+      }
+      if (!state.images.some((i) => i.tags.includes(image))) {
+        state.images.unshift({ id: `sha256:${Math.random().toString(16).slice(2, 12)}`, tags: [image], size: 96 * 1024 * 1024, isUsed: true, createdAt: iso() });
+      }
+      return null;
+    },
     'POST /containers/inspect': (b) => {
       const ct = state.containers.find((c) => c.containerID === b.id || c.name === b.id);
       return JSON.stringify({ Id: ct?.containerID, Name: `/${ct?.name}`, State: { Status: ct?.state }, Config: { Image: ct?.imageName, Env: ['TZ=Asia/Shanghai'] } }, null, 2);
@@ -540,17 +556,50 @@ export function startMockPanel(profile: MockProfile, port = 0): Promise<MockHand
     'POST /apps/installed/search': (b) =>
       paginate(
         state.apps
-          .filter((a) => !b.name || a.name.includes(String(b.name)))
+          .filter((a) => (!b.name || a.name.includes(String(b.name))) && (!b.update || a.canUpdate))
           .map((a) => ({ ...a, appID: a.id, message: '', httpsPort: 0, icon: '', appType: 'runtime', appStatus: '', webUI: '', serviceName: a.name })),
         b,
       ),
-    'POST /apps/installed/op': (b) => {
+    'POST /apps/installed/update/versions': (b, _q, res) => {
+      const id = Number(b.appInstallID);
+      const a = state.apps.find((x) => x.id === id);
+      if (!a) return fail(res, 500, `app install ${id} not found`);
+      if (!a.canUpdate) return [];
+      const candidates = [
+        { detailId: a.id * 1000 + 2, version: a.appKey === 'mysql' ? '8.4.4' : `${a.version}-next2` },
+        { detailId: a.id * 1000 + 1, version: a.appKey === 'mysql' ? '8.4.3' : `${a.version}-next1` },
+      ];
+      const targetVer = String(b.updateVersion || candidates[0]!.version);
+      return candidates.map((c) => ({
+        detailId: c.detailId,
+        version: c.version,
+        dockerCompose:
+          c.version === targetVer
+            ? `services:\n  ${a.name}:\n    image: ${a.appKey}:${c.version}\n    restart: always\n`
+            : '',
+      }));
+    },
+    'POST /apps/installed/op': (b, _q, res) => {
       const a = state.apps.find((x) => x.id === b.installId);
       if (!a) return null;
       if (b.operate === 'delete') state.apps = state.apps.filter((x) => x.id !== a.id);
-      else if (b.operate !== 'sync') a.status = b.operate === 'stop' ? 'Stopped' : 'Running';
+      else if (b.operate === 'upgrade') {
+        const detailId = Number(b.detailId);
+        if (!detailId) return fail(res, 400, 'detailId is required');
+        a.version =
+          detailId === a.id * 1000 + 1
+            ? a.appKey === 'mysql'
+              ? '8.4.3'
+              : `${a.version}-next1`
+            : a.appKey === 'mysql'
+              ? '8.4.4'
+              : `${a.version}-next2`;
+        a.canUpdate = false;
+        a.status = 'Running';
+      } else if (b.operate !== 'sync') a.status = b.operate === 'stop' ? 'Stopped' : 'Running';
       return null;
     },
+    'POST /apps/sync/remote': () => null,
     'POST /apps/search': (b) => {
       const catalog = [
         ['MySQL', 'mysql', '开源关系型数据库', ['Database']],
