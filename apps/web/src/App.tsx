@@ -9,7 +9,7 @@ import { PublicOnly, RequireAuth } from '@/components/layout/auth-gate';
 import { NodeWorkspaceShell } from '@/components/layout/node-shell';
 import { NodeModuleRoute } from '@/pages/node';
 import { LoginPage, SetupPage } from '@/pages/auth/auth-pages';
-import { FleetPage } from '@/pages/fleet/fleet-page';
+import { FleetPage, FleetScope } from '@/pages/fleet/fleet-page';
 import { SecurityPage } from '@/pages/security/security-page';
 
 const queryClient = new QueryClient({
@@ -46,22 +46,24 @@ export function App() {
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <ConfirmProvider>
-            <BrowserRouter>
+          <BrowserRouter>
+            <ConfirmProvider>
               <Routes>
                 <Route path="/setup" element={<PublicOnly mode="setup"><SetupPage /></PublicOnly>} />
                 <Route path="/login" element={<PublicOnly mode="login"><LoginPage /></PublicOnly>} />
-                <Route path="/" element={<RequireAuth><FleetPage /></RequireAuth>} />
                 <Route path="/security" element={<RequireAuth><SecurityPage /></RequireAuth>} />
-                <Route path="/nodes/:nodeId" element={<RequireAuth><NodeWorkspaceShell /></RequireAuth>}>
-                  <Route index element={<Navigate to="overview" replace />} />
-                  <Route path=":module" element={<NodeModuleRoute />} />
+                <Route element={<RequireAuth><FleetScope /></RequireAuth>}>
+                  <Route path="/" element={<FleetPage />} />
+                  <Route path="/nodes/:nodeId" element={<NodeWorkspaceShell />}>
+                    <Route index element={<Navigate to="overview" replace />} />
+                    <Route path=":module" element={<NodeModuleRoute />} />
+                  </Route>
                 </Route>
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
-            </BrowserRouter>
+            </ConfirmProvider>
             <ThemedToaster />
-          </ConfirmProvider>
+          </BrowserRouter>
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>

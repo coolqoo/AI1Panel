@@ -34,6 +34,7 @@ export default function ContainersPage() {
         title={t('containers.title')}
         actions={
           <Segmented
+            className="max-sm:[&_button]:px-2"
             value={tab}
             onChange={setTab}
             aria-label={t('containers.title')}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, PlugZap, XCircle } from 'lucide-react';
 import {
@@ -49,20 +49,9 @@ function fromNode(n: ServerNode): FormState {
 
 /** Add / edit a 1Panel node, with an inline connectivity test. */
 export function ServerFormSheet({ open, onOpenChange, node }: { open: boolean; onOpenChange: (o: boolean) => void; node: ServerNode | null }) {
-  const [form, setForm] = useState<FormState>(empty);
+  const [form, setForm] = useState<FormState>(() => node ? fromNode(node) : empty);
   const [error, setError] = useState<string | null>(null);
-  const [test, setTest] = useState<ServerTestResult | null>(null);
   const groups = useQuery({ queryKey: qk.groups, queryFn: () => api<ServerGroup[]>('/api/groups'), enabled: open });
-
-  useEffect(() => {
-    if (open) {
-      setForm(node ? fromNode(node) : empty);
-      setError(null);
-      setTest(null);
-    }
-  }, [open, node]);
-
-  const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   const payload = () => ({
     name: form.name,
@@ -81,7 +70,7 @@ export function ServerFormSheet({ open, onOpenChange, node }: { open: boolean; o
       api<ServerTestResult>('/api/servers/test', {
         body: { id: node?.id, url: form.url, apiKey: form.apiKey, authMode: form.authMode, allowInsecureTls: form.allowInsecureTls },
       }),
-    { success: false, onSuccess: setTest },
+    { success: false },
   );
 
   const save = useAction(
@@ -93,7 +82,17 @@ export function ServerFormSheet({ open, onOpenChange, node }: { open: boolean; o
     },
   );
 
+  const test = testAction.data;
+  const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
+    // Detach even an in-flight test: its response belongs to the previous connection.
+    if (['url', 'apiKey', 'authMode', 'allowInsecureTls'].includes(k)) testAction.reset();
+    if (error) setError(null);
+    if (save.isError) save.reset();
+    setForm((f) => ({ ...f, [k]: v }));
+  };
+
   const submit = () => {
+    if (save.isPending || testAction.isPending) return;
     const body = payload();
     const parsed = serverInputSchema.safeParse(body);
     if (!parsed.success) return setError(t(parsed.error.issues[0]!.message));
@@ -105,15 +104,18 @@ export function ServerFormSheet({ open, onOpenChange, node }: { open: boolean; o
   const modeLabel = (m: string | null) => (m === 'md5' ? 'MD5' : m === 'hmac-sha256' ? 'HMAC-SHA256' : '');
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(o) => !save.isPending && onOpenChange(o)}>
       <SheetContent
         title={node ? t('server.editTitle') : t('server.addTitle')}
         footer={
           <>
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            {(error || save.error) && (
+              <p className="w-full break-words text-danger" role="alert">{error ?? errorMessage(save.error)}</p>
+            )}
+            <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={save.isPending}>
               {t('common.cancel')}
             </Button>
-            <Button variant="primary" onClick={submit} disabled={save.isPending}>
+            <Button variant="primary" onClick={submit} disabled={save.isPending || testAction.isPending}>
               {save.isPending && <Spinner className="text-white" />}
               {t('common.save')}
             </Button>
@@ -121,12 +123,13 @@ export function ServerFormSheet({ open, onOpenChange, node }: { open: boolean; o
         }
       >
         <form
-          className="flex flex-col gap-5"
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             submit();
           }}
         >
+          <h3 className="font-semibold text-accent">{t('server.connection')}</h3>
           <Field label={t('server.name')} htmlFor="sv-name">
             <Input id="sv-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder={t('server.namePlaceholder')} autoFocus />
           </Field>
@@ -142,6 +145,8 @@ export function ServerFormSheet({ open, onOpenChange, node }: { open: boolean; o
           </Field>
           <Field label={t('server.authMode')} hint={t('server.authModeHint')}>
             <Segmented
+              aria-label={t('server.authMode')}
+              className="grid grid-cols-[auto_auto_auto] [&_button]:justify-center [&_button]:px-1 max-[375px]:text-meta"
               value={form.authMode}
               onChange={(v) => set('authMode', v)}
               options={[
@@ -156,23 +161,24 @@ export function ServerFormSheet({ open, onOpenChange, node }: { open: boolean; o
               <label htmlFor="sv-tls" className="text-body font-medium">
                 {t('server.insecureTls')}
               </label>
-              <p className="text-meta text-muted">{t('server.insecureTlsHint')}</p>
+              <p className={form.allowInsecureTls ? 'text-meta text-warn' : 'text-meta text-muted'}>{t('server.insecureTlsHint')}</p>
             </div>
             <Switch id="sv-tls" checked={form.allowInsecureTls} onCheckedChange={(v) => set('allowInsecureTls', v)} />
           </div>
 
           <div className="rounded-md border border-line bg-inset p-3">
-            <div className="flex items-center gap-3">
-              <Button size="sm" onClick={() => testAction.mutate()} disabled={testAction.isPending || !form.url || (!form.apiKey && !node)}>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button size="sm" onClick={() => testAction.mutate()} disabled={testAction.isPending || save.isPending || !form.url || (!form.apiKey && !node)}>
                 {testAction.isPending ? <Spinner /> : <PlugZap />}
                 {testAction.isPending ? t('server.testing') : t('server.test')}
               </Button>
+              {testAction.error && <span role="alert" className="break-words text-meta text-danger">{errorMessage(testAction.error)}</span>}
               {test && (
-                <span className={`flex min-w-0 items-center gap-1.5 text-meta ${test.ok ? 'text-ok' : 'text-danger'}`}>
+                <span role="status" className={`flex min-w-0 items-center gap-1.5 text-meta ${test.ok ? 'text-ok' : 'text-danger'}`}>
                   {test.ok ? <CheckCircle2 className="size-4 shrink-0" /> : <XCircle className="size-4 shrink-0" />}
                   <span className="break-words">
                     {test.ok
-                      ? t('server.testOk', { os: test.os ?? '', latency: test.latencyMs ?? 0, mode: modeLabel(test.resolvedAuthMode) })
+                      ? t('server.testOk', { os: test.os ?? '', latency: test.latencyMs ?? '–', mode: modeLabel(test.resolvedAuthMode) })
                       : t('server.testFailed', { error: test.error ?? '' })}
                   </span>
                 </span>
@@ -180,15 +186,21 @@ export function ServerFormSheet({ open, onOpenChange, node }: { open: boolean; o
             </div>
           </div>
 
-          <div className="h-px bg-line" />
-
-          <Field label={t('server.group')}>
+          <h3 className="border-t border-line pt-4 font-semibold text-accent">{t('server.optional')}</h3>
+          <Field label={t('server.group')} htmlFor="sv-group">
             <Select
+              id="sv-group"
+              disabled={groups.isLoading || !!groups.error}
               value={form.groupId}
               onValueChange={(v) => set('groupId', v)}
               options={[{ value: 'none', label: t('server.noGroup') }, ...(groups.data ?? []).map((g) => ({ value: String(g.id), label: g.name }))]}
             />
           </Field>
+          {groups.error && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-danger">
+              {errorMessage(groups.error)} <Button size="sm" onClick={() => void groups.refetch()}>{t('common.retry')}</Button>
+            </div>
+          )}
           <Field label={t('server.tags')} htmlFor="sv-tags">
             <Input id="sv-tags" value={form.tags} onChange={(e) => set('tags', e.target.value)} placeholder={t('server.tagsPlaceholder')} />
           </Field>
@@ -198,11 +210,6 @@ export function ServerFormSheet({ open, onOpenChange, node }: { open: boolean; o
           <Field label={t('server.remark')} htmlFor="sv-remark">
             <Textarea id="sv-remark" rows={3} value={form.remark} onChange={(e) => set('remark', e.target.value)} />
           </Field>
-          {(error || save.error) && (
-            <p className="text-body text-danger" role="alert">
-              {error ?? errorMessage(save.error)}
-            </p>
-          )}
           <button type="submit" hidden />
         </form>
       </SheetContent>

@@ -15,18 +15,13 @@ import { CommandPalette, useCommandPaletteHotkey } from '../ops/command-palette'
 export function Wordmark({ className }: { className?: string }) {
   return (
     <Link to="/" className={cn('flex items-center gap-2 text-fg', className)} aria-label="ai1Panel">
-      <svg viewBox="0 0 32 32" className="size-6" aria-hidden>
-        <rect width="32" height="32" rx="7" className="fill-fg" />
-        <rect x="7" y="8" width="18" height="4" rx="1.5" className="fill-accent" />
-        <rect x="7" y="14" width="18" height="4" rx="1.5" className="fill-canvas" />
-        <rect x="7" y="20" width="11" height="4" rx="1.5" className="fill-canvas" opacity=".55" />
-      </svg>
-      <span className="text-[1.0625rem] font-semibold tracking-[-0.03em]">ai1Panel</span>
+      <img src="/favicon.svg" className="size-7" alt="" />
+      <span className="text-title font-semibold tracking-tight">ai1Panel</span>
     </Link>
   );
 }
 
-/** Single-line 52px top bar shared by every authenticated page. */
+/** Single-line 56px top bar shared by every authenticated page. */
 export function AppHeader({ center }: { center?: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   useCommandPaletteHotkey(setPaletteOpen);
@@ -43,14 +38,14 @@ export function AppHeader({ center }: { center?: ReactNode }) {
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-canvas/90 backdrop-blur supports-[backdrop-filter]:bg-canvas/75">
-      <div className="flex h-[52px] items-center gap-3 px-4 sm:px-6">
-        <Wordmark />
+    <header className="sticky top-0 z-30 h-14 border-b border-line bg-surface">
+      <div className="flex h-full items-center gap-1.5 px-3 sm:gap-3 sm:px-6">
+        <Wordmark className={center ? 'max-sm:hidden' : undefined} />
         <div className="flex min-w-0 flex-1 items-center gap-2">{center}</div>
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="hidden h-8 w-64 items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-body text-muted transition-ui hover:border-line-strong md:flex"
+          className="hidden h-9 w-52 items-center gap-2 rounded-lg border border-line bg-inset lg:w-64 px-2.5 text-body text-muted transition-ui hover:border-line-strong md:flex"
         >
           <Search className="size-4" />
           <span className="truncate">{t('common.commandPalette')}</span>
@@ -79,7 +74,7 @@ export function AppHeader({ center }: { center?: ReactNode }) {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex size-8 items-center justify-center rounded-full bg-subtle text-body font-semibold uppercase text-fg transition-ui hover:bg-line"
+              className="flex size-8 items-center justify-center rounded-full bg-console text-body font-semibold uppercase text-console-accent transition-ui hover:bg-accent-solid hover:text-white"
               aria-label={auth?.user?.username ?? 'account'}
             >
               {(auth?.user?.username ?? '?').slice(0, 1)}

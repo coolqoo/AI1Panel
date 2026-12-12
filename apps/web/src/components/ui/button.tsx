@@ -11,7 +11,7 @@ const buttonVariants = cva(
         primary: 'bg-accent-solid text-white hover:bg-accent-solid-hover',
         secondary: 'border border-line bg-surface text-fg hover:border-line-strong hover:bg-subtle',
         ghost: 'text-muted hover:bg-subtle hover:text-fg',
-        danger: 'bg-danger text-white hover:opacity-90',
+        danger: 'bg-danger text-white dark:text-canvas hover:opacity-90',
         'danger-ghost': 'text-danger hover:bg-danger/10',
         link: 'h-auto px-0 text-accent hover:underline underline-offset-4',
       },

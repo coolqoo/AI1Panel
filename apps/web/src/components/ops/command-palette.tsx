@@ -7,7 +7,7 @@ import { ENABLED_MODULES, t } from '@ai1panel/shared';
 import { useFleet } from '@/lib/queries';
 import { useTheme } from '@/lib/theme';
 import { ModuleIcon } from './module-icon';
-import { Status } from './primitives';
+import { NodeIdentity, Status } from './primitives';
 
 /** All query tokens must appear somewhere in the item's search text. */
 function tokenFilter(value: string, search: string, keywords?: string[]): number {
@@ -78,12 +78,11 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                     value={`node-${node.id} ${node.name} ${node.url}`}
                     keywords={[...node.tags, groupName(node.groupId), heartbeat.info?.hostname ?? '']}
                     onSelect={() => go(`/nodes/${node.id}/overview`)}
-                    className="flex h-10 cursor-default items-center gap-3 rounded-md px-2.5 text-body data-[selected=true]:bg-subtle"
+                    className="flex h-14 cursor-default items-center gap-3 rounded-md px-2.5 text-body data-[selected=true]:bg-subtle"
                   >
-                    <Server className="size-4 text-muted" />
-                    <span className="font-medium">{node.name}</span>
-                    <span className="truncate font-mono text-meta text-muted">{node.url.replace(/^https?:\/\//, '')}</span>
-                    <span className="ml-auto">
+                    <Server className="size-4 shrink-0 text-muted" />
+                    <NodeIdentity node={node} />
+                    <span className="shrink-0">
                       <Status tone={heartbeat.status === 'online' ? 'ok' : heartbeat.status === 'degraded' ? 'warn' : heartbeat.status === 'offline' ? 'danger' : 'idle'}>
                         {t(`fleet.status.${heartbeat.status}`)}
                       </Status>
@@ -94,21 +93,18 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
 
               {search.trim() && (
                 <Command.Group heading={t('module.switchNode')} className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-meta [&_[cmdk-group-heading]]:text-muted">
-                  {nodes.flatMap(({ node }) =>
+                  {nodes.flatMap(({ node, heartbeat }) =>
                     ENABLED_MODULES.filter((m) => m.id !== 'overview').map((m) => (
                       <Command.Item
                         key={`n${node.id}-${m.id}`}
                         value={`node-${node.id}-${m.id} ${node.name} ${t(m.labelKey)}`}
-                        keywords={[...m.keywords, ...node.tags, groupName(node.groupId)]}
+                        keywords={[...m.keywords, node.url, heartbeat.info?.hostname ?? '', ...node.tags, groupName(node.groupId)]}
                         onSelect={() => go(`/nodes/${node.id}/${m.id}`)}
-                        className="flex h-10 cursor-default items-center gap-3 rounded-md px-2.5 text-body data-[selected=true]:bg-subtle"
+                        className="flex h-14 cursor-default items-center gap-3 rounded-md px-2.5 text-body data-[selected=true]:bg-subtle"
                       >
-                        <ModuleIcon name={m.icon} className="size-4 text-muted" />
-                        <span>
-                          {node.name}
-                          <span className="text-muted"> / </span>
-                          {t(m.labelKey)}
-                        </span>
+                        <ModuleIcon name={m.icon} className="size-4 shrink-0 text-muted" />
+                        <NodeIdentity node={node} />
+                        <span className="shrink-0">{t(m.labelKey)}</span>
                       </Command.Item>
                     )),
                   )}

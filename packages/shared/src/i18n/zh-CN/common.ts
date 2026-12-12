@@ -1,6 +1,10 @@
 export const common = {
   appName: 'ai1Panel',
   save: '保存',
+  resultCount: '{total} 条',
+  resetFilters: '重置筛选',
+  discard: '放弃修改',
+  discardChanges: '有未保存的修改，确定放弃吗？',
   saving: '保存中…',
   cancel: '取消',
   confirm: '确认',

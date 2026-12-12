@@ -1,4 +1,10 @@
 export const auth = {
+  instance: '当前控制台',
+  showPassword: '显示密码',
+  hidePassword: '隐藏密码',
+  loginCode: '动态码或恢复码',
+  passwordDesc: '更改密码后，其他设备上的登录会话将失效。',
+  copyFailed: '无法访问剪贴板，请手动复制恢复码。',
   setupTitle: '初始化管理员',
   setupSubtitle: '首次启动需要创建唯一的管理员账号，之后将使用它登录控制台。',
   setupSubmit: '创建并进入控制台',

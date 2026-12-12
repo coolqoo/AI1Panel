@@ -34,12 +34,14 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { Tooltip } from '@/components/ui/tooltip';
-import { EmptyState, ErrorState, LoadingRows, Mono, PageHeader, Panel, SearchInput, Spinner } from '@/components/ops/primitives';
+import { EmptyState, ErrorState, LoadingRows, Mono, PageHeader, Pagination, Panel, SearchInput, Spinner } from '@/components/ops/primitives';
 import { FileDialog, type FileDialogState } from './file-dialogs';
 import { FileEditorSheet } from './file-editor-sheet';
 import { archiveTypeOf, downloadUrl, iconFor, isTextLike, normalizePath, sortEntries, triggerDownload } from './file-utils';
 
 const DEFAULT_PATH = '/';
+const PAGE_SIZE = 500;
+const DELETE_LIMIT = 200;
 
 /* ---------------------------------------------------------------- path bar */
 
@@ -159,6 +161,8 @@ export default function FilesPage() {
   const path = normalizePath(params.get('path') || DEFAULT_PATH);
 
   const [showHidden, setShowHidden] = useState(false);
+  const [position, setPosition] = useState({ path, page: 1 });
+  const page = position.path === path ? position.page : 1;
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [dialog, setDialog] = useState<{ id: number; state: FileDialogState } | null>(null);
@@ -177,19 +181,28 @@ export default function FilesPage() {
     });
   };
 
-  // a new directory starts with a clean selection and filter
+  // The operation target must always match the visible directory and page.
+  useEffect(() => {
+    setPosition({ path, page: 1 });
+  }, [path]);
   useEffect(() => {
     setSelected(new Set());
     setSearch('');
-  }, [path]);
+    setDialog(null);
+  }, [path, page, showHidden]);
 
   const q = useQuery({
-    queryKey: qk.node(nodeId, 'files', path, showHidden),
-    queryFn: () => nodeApi<OpFileInfo>(nodeId, 'files/list', { path, showHidden, page: 1, pageSize: 500 }),
-    placeholderData: (prev) => prev,
+    queryKey: qk.node(nodeId, 'files', path, showHidden, page),
+    queryFn: () => nodeApi<OpFileInfo>(nodeId, 'files/list', { path, showHidden, page, pageSize: PAGE_SIZE }),
   });
 
   const entries = useMemo(() => sortEntries(q.data?.items ?? []), [q.data]);
+  const total = q.data?.itemTotal ?? entries.length;
+  useEffect(() => {
+    if (q.data && (page - 1) * PAGE_SIZE >= total && page > 1) {
+      setPosition({ path, page: Math.max(1, Math.ceil(total / PAGE_SIZE)) });
+    }
+  }, [q.data, total, path, page]);
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return needle ? entries.filter((f) => f.name.toLowerCase().includes(needle)) : entries;
@@ -205,7 +218,7 @@ export default function FilesPage() {
     });
   }, [entries]);
 
-  const selectedItems = useMemo(() => entries.filter((e) => selected.has(e.path)), [entries, selected]);
+  const selectedItems = visible.filter((e) => selected.has(e.path));
   const allVisibleSelected = visible.length > 0 && visible.every((f) => selected.has(f.path));
   const someVisibleSelected = visible.some((f) => selected.has(f.path));
 
@@ -232,18 +245,18 @@ export default function FilesPage() {
     success: t('files.deleted'),
     invalidate,
   });
-  const decompress = useAction((f: OpFileInfo) => nodeApi(nodeId, 'files/decompress', { path: f.path, dst: path, type: archiveTypeOf(f.name) ?? 'tar.gz' }), {
+  const decompress = useAction(({ file, dst }: { file: OpFileInfo; dst: string }) => nodeApi(nodeId, 'files/decompress', { path: file.path, dst, type: archiveTypeOf(file.name) ?? 'tar.gz' }), {
     success: t('files.decompressed'),
     invalidate,
   });
   const uploadAct = useAction(
-    async (files: File[]) => {
+    async ({ files, dir }: { files: File[]; dir: string }) => {
       const form = new FormData();
-      form.append('path', path);
+      form.append('path', dir);
       for (const f of files) form.append('file', f, f.name);
       return upload<{ ok: boolean; count?: number }>(nodeUrl(nodeId, 'files/upload'), form);
     },
-    { success: (files, r) => t('files.uploaded', { count: r?.count ?? files.length }), invalidate },
+    { success: ({ files }, r) => t('files.uploaded', { count: r?.count ?? files.length }), invalidate },
   );
 
   const openDialog = (state: FileDialogState) => setDialog({ id: Date.now(), state });
@@ -254,20 +267,35 @@ export default function FilesPage() {
     else triggerDownload(nodeId, f.path);
   };
 
+  const targetList = (label: string, names: string[]) => (
+    <>
+      {label}
+      <Mono className="mt-2 block max-h-24 overflow-auto break-all text-fg">{path}</Mono>
+      <span className="mt-2 block max-h-[25dvh] overflow-auto rounded-md bg-inset p-2">
+        {names.map((name, index) => <span key={index} className="block whitespace-pre-wrap break-all">{name}</span>)}
+      </span>
+    </>
+  );
   const askDelete = async (items: OpFileInfo[]) => {
-    if (!items.length) return;
+    if (!items.length || items.length > DELETE_LIMIT) return;
     const ok = await confirm({
       title: t('common.dangerConfirmTitle'),
-      body: items.length === 1 ? t('files.deleteConfirm', { name: items[0]!.name }) : t('files.deleteManyConfirm', { count: items.length }),
+      body: targetList(t('files.deleteManyConfirm', { count: items.length }), items.map((item) => item.name + (item.isDir ? '/' : ''))),
       danger: true,
       confirmText: t('common.delete'),
     });
     if (ok) del.mutate(items, { onSuccess: () => setSelected(new Set()) });
   };
 
-  const startUpload = (list: FileList | null | undefined) => {
-    const files = list ? Array.from(list) : [];
-    if (files.length) uploadAct.mutate(files);
+  const startUpload = async (list: FileList | null | undefined) => {
+    if (!list?.length || !q.data || q.error || uploadAct.isPending) return;
+    const files = Array.from(list);
+    if (await confirm({
+      title: t('files.upload'),
+      body: targetList(t('files.uploadConfirm', { count: files.length }), files.map((f) => f.name)),
+      confirmText: t('common.upload'),
+      danger: true,
+    })) uploadAct.mutate({ files, dir: path });
   };
 
   /* drag & drop onto the panel */
@@ -297,11 +325,14 @@ export default function FilesPage() {
   };
 
   const atRoot = path === '/';
+  const folders = entries.filter((entry) => entry.isDir).length;
+  const ready = !!q.data && !q.error;
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
         title={t('files.title')}
+        description={ready && t('files.directoryStats', { folders, files: entries.length - folders })}
         actions={
           <>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => {
@@ -309,12 +340,12 @@ export default function FilesPage() {
                 e.target.value = '';
               }}
             />
-            <Button size="sm" disabled={uploadAct.isPending} onClick={() => fileInput.current?.click()}>
+            <Button variant="primary" size="sm" disabled={!ready || uploadAct.isPending} onClick={() => fileInput.current?.click()}>
               {uploadAct.isPending ? <Spinner /> : <Upload />} {t('files.upload')}
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm">
+                <Button size="sm" disabled={!ready}>
                   <Plus /> {t('files.newMenu')} <ChevronDown className="text-muted" />
                 </Button>
               </DropdownMenuTrigger>
@@ -350,26 +381,32 @@ export default function FilesPage() {
             </div>
             <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
               <label className="flex cursor-pointer items-center gap-2 text-body text-muted">
-                <Switch checked={showHidden} onCheckedChange={setShowHidden} aria-label={t('files.showHidden')} />
+                <Switch checked={showHidden} onCheckedChange={(value) => { setShowHidden(value); setPosition({ path, page: 1 }); }} aria-label={t('files.showHidden')} />
                 <span className="whitespace-nowrap">{t('files.showHidden')}</span>
               </label>
-              <SearchInput value={search} onChange={setSearch} className="min-w-0 flex-1 sm:w-56 sm:flex-none" />
+              <SearchInput
+                value={search}
+                onChange={(value) => { setSearch(value); setSelected(new Set()); }}
+                placeholder={t('files.filterPage')}
+                className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+              />
             </div>
           </div>
 
           {/* selection bar */}
-          {selectedItems.length > 0 && (
+          {ready && selectedItems.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-subtle px-4 py-1.5">
               <span className="tabular mr-auto text-body font-medium">{t('files.selected', { count: selectedItems.length })}</span>
               <Button variant="ghost" size="sm" onClick={() => openDialog({ kind: 'compress', files: selectedItems })}>
                 <Archive /> {t('files.compress')}
               </Button>
-              <Button variant="danger-ghost" size="sm" disabled={del.isPending} onClick={() => void askDelete(selectedItems)}>
+              <Button variant="danger-ghost" size="sm" disabled={del.isPending || selectedItems.length > DELETE_LIMIT} onClick={() => void askDelete(selectedItems)}>
                 <Trash2 /> {t('files.delete')}
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
                 <X /> {t('files.clearSelection')}
               </Button>
+              {selectedItems.length > DELETE_LIMIT && <p role="status" className="w-full text-meta text-warn">{t('files.deleteLimit', { limit: DELETE_LIMIT })}</p>}
             </div>
           )}
 
@@ -380,24 +417,24 @@ export default function FilesPage() {
             <ErrorState error={q.error} onRetry={() => void q.refetch()} />
           ) : visible.length === 0 ? (
             search.trim() ? (
-              <EmptyState title={t('files.noMatch')} />
+              <EmptyState title={t('files.noMatch')} action={<Button onClick={() => setSearch('')}>{t('common.resetFilters')}</Button>} />
             ) : (
               <EmptyState icon={<FolderOpen />} title={t('files.emptyDir')} body={t('files.emptyDirHint')} />
             )
           ) : (
             <>
-              <Table className={cn(q.isPlaceholderData && 'opacity-60')}>
+              <Table className="[&_table]:table-fixed">
                 <THead>
                   <Tr>
                     <Th className="w-10">
                       <Check checked={allVisibleSelected} indeterminate={!allVisibleSelected && someVisibleSelected} onChange={toggleAll} label={t('files.selectAll')} />
                     </Th>
                     <Th>{t('files.name')}</Th>
-                    <Th className="text-right">{t('common.size')}</Th>
-                    <Th>{t('files.permissions')}</Th>
-                    <Th className="hidden md:table-cell">{t('files.owner')}</Th>
-                    <Th className="hidden sm:table-cell">{t('files.modified')}</Th>
-                    <Th className="w-px text-right">
+                    <Th className="hidden w-24 text-right sm:table-cell">{t('common.size')}</Th>
+                    <Th className="hidden w-36 lg:table-cell">{t('files.permissions')}</Th>
+                    <Th className="hidden w-32 xl:table-cell">{t('files.owner')}</Th>
+                    <Th className="hidden w-44 md:table-cell">{t('files.modified')}</Th>
+                    <Th className="w-24 text-right">
                       <span className="sr-only">{t('common.actions')}</span>
                     </Th>
                   </Tr>
@@ -412,7 +449,7 @@ export default function FilesPage() {
                         <Td>
                           <Check checked={isSel} onChange={(v) => toggle(f.path, v)} label={t('files.selectRow', { name: f.name })} />
                         </Td>
-                        <Td className="max-w-[min(44ch,60vw)]">
+                        <Td className="py-2">
                           <button
                             type="button"
                             className="group flex min-w-0 max-w-full items-center gap-2 text-left transition-ui"
@@ -426,15 +463,19 @@ export default function FilesPage() {
                             </span>
                             {f.isSymlink && <Mono className="shrink-0">→</Mono>}
                           </button>
+                          <div className="tabular mt-1 truncate text-meta text-muted lg:hidden">
+                            {!f.isDir && <span className="mr-2 sm:hidden">{formatBytes(f.size)}</span>}
+                            <Mono>{f.mode || '–'}</Mono>
+                          </div>
                         </Td>
-                        <Td className="tabular whitespace-nowrap text-right text-meta text-muted">{f.isDir ? '–' : formatBytes(f.size)}</Td>
-                        <Td>
+                        <Td className="tabular hidden whitespace-nowrap text-right text-meta text-muted sm:table-cell">{f.isDir ? '–' : formatBytes(f.size)}</Td>
+                        <Td className="hidden lg:table-cell">
                           <Mono>{f.mode || '–'}</Mono>
                         </Td>
-                        <Td className="hidden whitespace-nowrap text-meta text-muted md:table-cell">
+                        <Td className="hidden truncate text-meta text-muted xl:table-cell" title={`${f.user}:${f.group}`}>
                           {f.user || '–'}:{f.group || '–'}
                         </Td>
-                        <Td className="tabular hidden whitespace-nowrap text-meta text-muted sm:table-cell">{formatDateTime(f.modTime)}</Td>
+                        <Td className="tabular hidden whitespace-nowrap text-meta text-muted md:table-cell">{formatDateTime(f.modTime)}</Td>
                         <Td className="whitespace-nowrap text-right">
                           <div className="flex items-center justify-end gap-0.5" onDoubleClick={(e) => e.stopPropagation()}>
                             {!f.isDir && (
@@ -448,7 +489,7 @@ export default function FilesPage() {
                             )}
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" aria-label={t('common.more')}>
+                                <Button variant="ghost" size="icon" aria-label={`${t('common.more')} · ${f.name}`}>
                                   <MoreHorizontal />
                                 </Button>
                               </DropdownMenuTrigger>
@@ -467,7 +508,14 @@ export default function FilesPage() {
                                   {t('files.compress')}
                                 </DropdownMenuItem>
                                 {archive && (
-                                  <DropdownMenuItem icon={<PackageOpen />} disabled={decompress.isPending} onSelect={() => decompress.mutate(f)}>
+                                  <DropdownMenuItem icon={<PackageOpen />} disabled={decompress.isPending} onSelect={async () => {
+                                    if (await confirm({
+                                      title: t('files.decompress'),
+                                      body: targetList(t('files.extractConfirm'), [f.name]),
+                                      confirmText: t('files.decompress'),
+                                      danger: true,
+                                    })) decompress.mutate({ file: f, dst: path });
+                                  }}>
                                     {t('files.decompress')}
                                   </DropdownMenuItem>
                                 )}
@@ -494,6 +542,12 @@ export default function FilesPage() {
               </div>
             </>
           )}
+          <Pagination
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={total}
+            onChange={(next) => setPosition({ path, page: next })}
+          />
         </Panel>
 
         {dragging && (
