@@ -6,7 +6,7 @@ import { useFleet } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { ModuleIcon } from '../ops/module-icon';
-import { Status, type Tone } from '../ops/primitives';
+import { NodeIdentity, Status, type Tone } from '../ops/primitives';
 import { AppHeader } from './app-header';
 
 export function statusTone(s: string): Tone {
@@ -39,15 +39,15 @@ function NodeSwitcher() {
         <DropdownMenuTrigger asChild>
           <button type="button" className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 font-medium transition-ui hover:bg-subtle">
             {current && <Status tone={statusTone(current.heartbeat.status)} />}
-            <span className="truncate">{current?.node.name ?? '…'}</span>
+            {current ? <NodeIdentity node={current.node} /> : '…'}
             <ChevronDown className="size-4 shrink-0 text-muted" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="max-h-[60vh] min-w-64 overflow-y-auto">
+        <DropdownMenuContent align="start" className="max-h-[60vh] w-[min(22rem,95vw)] overflow-y-auto [&_[role=menuitem]]:h-14">
           {data?.nodes.map(({ node, heartbeat }) => (
             <DropdownMenuItem key={node.id} onSelect={() => navigate(`/nodes/${node.id}/${module}`)}>
               <Status tone={statusTone(heartbeat.status)} />
-              <span className="flex-1 truncate">{node.name}</span>
+              <NodeIdentity node={node} />
               {String(node.id) === nodeId && <Check className="text-accent" />}
             </DropdownMenuItem>
           ))}

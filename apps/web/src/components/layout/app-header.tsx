@@ -45,7 +45,7 @@ export function AppHeader({ center }: { center?: ReactNode }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-canvas/90 backdrop-blur supports-[backdrop-filter]:bg-canvas/75">
       <div className="flex h-[52px] items-center gap-3 px-4 sm:px-6">
-        <Wordmark />
+        <Wordmark className={center ? 'max-sm:[&>span]:hidden' : undefined} />
         <div className="flex min-w-0 flex-1 items-center gap-2">{center}</div>
         <button
           type="button"

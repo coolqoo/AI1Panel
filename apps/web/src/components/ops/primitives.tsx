@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { AlertTriangle, Inbox, Loader2, RefreshCw, Search } from 'lucide-react';
-import { LOAD_THRESHOLDS, t } from '@ai1panel/shared';
+import { LOAD_THRESHOLDS, t, type ServerNode } from '@ai1panel/shared';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
@@ -28,6 +28,15 @@ export function loadTone(percent: number | null | undefined): Tone {
   if (percent >= LOAD_THRESHOLDS.danger) return 'danger';
   if (percent >= LOAD_THRESHOLDS.warn) return 'warn';
   return 'accent';
+}
+
+export function NodeIdentity({ node }: { node: ServerNode }) {
+  return (
+    <span className="min-w-0 flex-1 text-left" title={node.url}>
+      <span className="block truncate font-medium">{node.name}</span>
+      <span className="block truncate font-mono text-meta font-normal text-muted">{node.url.replace(/^https?:\/\//, '')}</span>
+    </span>
+  );
 }
 
 /** Real state indicator: dot + label. Only for genuine status, never decoration. */
