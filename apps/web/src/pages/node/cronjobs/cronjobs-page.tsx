@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { CalendarClock, History, MoreHorizontal, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { CalendarClock, History, MoreHorizontal, Pencil, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { formatDateTime, t, type OpCronjob, type Paged } from '@ai1panel/shared';
 import { nodeApi } from '@/lib/api';
 import { qk, useAction, useNodeId } from '@/lib/hooks';
-import { cn } from '@/lib/utils';
+import { Segmented } from '@/components/ui/segmented';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm';
 import { Dialog } from '@/components/ui/dialog';
@@ -32,14 +32,18 @@ export default function CronjobsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const info = useDebounced(search.trim(), 300);
-  useEffect(() => setPage(1), [info]);
+  const [failedOnly, setFailedOnly] = useState(false);
 
   const q = useQuery({
     queryKey: qk.node(nodeId, 'cronjobs', 'list', page, info),
     queryFn: () => nodeApi<Paged<OpCronjob>>(nodeId, 'cronjobs/search', { page, pageSize: PAGE_SIZE, info }),
-    placeholderData: keepPreviousData,
   });
   const items = q.data?.items ?? [];
+  const failed = items.filter((job) => job.lastRecordStatus === 'Failed');
+  const visible = failedOnly ? failed : items;
+  useEffect(() => {
+    if (page > 1 && q.data && !items.length) setPage(1);
+  }, [q.data, page, items.length]);
   const invalidate = [qk.node(nodeId, 'cronjobs')];
 
   // create / edit drawer
@@ -73,10 +77,19 @@ export default function CronjobsPage() {
     invalidate,
   });
 
+  const busy = run.isPending || setStatus.isPending || remove.isPending;
+  const askRun = async (job: OpCronjob) => {
+    if (await confirm({
+      title: t('cronjobs.runNow'),
+      body: t('cronjobs.confirmRun', { name: job.name, id: job.id, type: typeLabel(job.type) }),
+      confirmText: t('cronjobs.runNow'),
+      danger: true,
+    })) run.mutate(job);
+  };
   const askDelete = async (job: OpCronjob) => {
     const ok = await confirm({
       title: t('common.dangerConfirmTitle'),
-      body: t('cronjobs.deleteConfirm', { name: job.name }),
+      body: t('cronjobs.deleteConfirm', { name: job.name, id: job.id }),
       danger: true,
       confirmText: t('common.delete'),
     });
@@ -88,105 +101,141 @@ export default function CronjobsPage() {
       <PageHeader
         title={t('cronjobs.title')}
         actions={
-          <Button variant="primary" onClick={() => openForm(null)}>
-            <Plus /> {t('cronjobs.create')}
-          </Button>
+          <>
+            <Button size="icon" aria-label={t('common.refresh')} disabled={q.isFetching} onClick={() => void q.refetch()}>
+              <RefreshCw />
+            </Button>
+            <Button variant="primary" onClick={() => openForm(null)}>
+              <Plus /> {t('cronjobs.create')}
+            </Button>
+          </>
         }
       />
 
-      <Panel title={t('cronjobs.title')} actions={<SearchInput value={search} onChange={setSearch} />}>
-        {q.error && !q.data ? (
+      <Panel
+        title={
+          <Segmented
+            aria-label={t('cronjobs.lastRun')}
+            value={failedOnly ? 'failed' : 'all'}
+            onChange={(v) => setFailedOnly(v === 'failed')}
+            options={[
+              { value: 'all', label: t('cronjobs.thisPage'), count: items.length },
+              { value: 'failed', label: t('cronjobs.lastFailed'), count: failed.length },
+            ]}
+          />
+        }
+        actions={<SearchInput value={search} placeholder={t('cronjobs.search')} onChange={(value) => { setSearch(value); setPage(1); }} />}
+      >
+        {q.error ? (
           <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-        ) : q.isLoading ? (
+        ) : q.isLoading || info !== search.trim() ? (
           <LoadingRows />
-        ) : items.length === 0 ? (
-          info ? (
-            <EmptyState title={t('common.noResults')} />
+        ) : visible.length === 0 ? (
+          info || failedOnly ? (
+            <EmptyState
+              title={failedOnly ? t('cronjobs.noFailed') : t('common.noResults')}
+              action={<Button onClick={() => { setFailedOnly(false); setPage(1); setSearch(''); }}>{t('common.resetFilters')}</Button>}
+            />
           ) : (
             <EmptyState icon={<CalendarClock />} title={t('cronjobs.empty')} body={t('cronjobs.emptyBody')} />
           )
         ) : (
-          <Table className={cn(q.isPlaceholderData && 'opacity-60')}>
+          <Table className="[&_table]:table-fixed">
             <THead>
               <Tr>
                 <Th>{t('cronjobs.name')}</Th>
-                <Th>{t('cronjobs.spec')}</Th>
-                <Th>{t('cronjobs.enabled')}</Th>
-                <Th>{t('cronjobs.lastRun')}</Th>
-                <Th className="hidden text-right lg:table-cell">{t('cronjobs.retainCopies')}</Th>
-                <Th className="w-0 text-right">
+                <Th className="hidden w-[20%] md:table-cell">{t('cronjobs.spec')}</Th>
+                <Th className="w-16">{t('cronjobs.enabled')}</Th>
+                <Th className="hidden w-44 sm:table-cell">{t('cronjobs.lastRun')}</Th>
+                <Th className="hidden w-28 text-right xl:table-cell">{t('cronjobs.retainCopies')}</Th>
+                <Th className="w-24 text-right sm:w-32">
                   <span className="sr-only">{t('common.actions')}</span>
                 </Th>
               </Tr>
             </THead>
             <TBody>
-              {items.map((job) => {
+              {visible.map((job) => {
                 const enabled = job.status === 'Enable';
                 const lastTime = formatDateTime(job.lastRecordTime);
-                const neverRan = !job.lastRecordStatus || lastTime === '–';
+                const neverRan = !job.lastRecordStatus;
                 const isShell = job.type === 'shell';
                 const statusPending = setStatus.isPending && setStatus.variables?.id === job.id;
                 return (
                   <Tr key={job.id}>
-                    <Td className="max-w-[280px] py-2">
-                      <div className="truncate font-medium" title={job.name}>
+                    <Td className="py-2">
+                      <button
+                        type="button"
+                        className="block w-full truncate text-left font-medium hover:text-accent hover:underline"
+                        title={job.name}
+                        aria-label={t('cronjobs.recordsTitle', { name: job.name })}
+                        onClick={() => openRecords(job)}
+                      >
                         {job.name}
+                      </button>
+                      <div className="truncate text-meta text-muted">{typeLabel(job.type)} · #{job.id}</div>
+                      <Mono className="block break-all md:hidden">{job.spec}</Mono>
+                      <div className="text-meta text-muted sm:hidden">
+                        {neverRan ? t('cronjobs.never') : <><RunStatus status={job.lastRecordStatus} /> <span className="tabular">{lastTime}</span></>}
                       </div>
-                      <div className="truncate text-meta text-muted">{typeLabel(job.type)}</div>
                     </Td>
-                    <Td className="whitespace-nowrap">
+                    <Td className="hidden break-all md:table-cell">
                       <Mono className="text-fg">{job.spec}</Mono>
                     </Td>
                     <Td>
                       <Switch
                         checked={statusPending ? setStatus.variables?.status === 'Enable' : enabled}
-                        disabled={statusPending}
-                        aria-label={enabled ? t('cronjobs.status.Enable') : t('cronjobs.status.Disable')}
+                        disabled={busy}
+                        aria-label={`${t('cronjobs.enabled')} · ${job.name}`}
                         onCheckedChange={(v) => setStatus.mutate({ id: job.id, status: v ? 'Enable' : 'Disable', name: job.name })}
                       />
                     </Td>
-                    <Td className="whitespace-nowrap">
+                    <Td className="hidden whitespace-nowrap sm:table-cell">
                       {neverRan ? (
                         <span className="text-meta text-muted">{t('cronjobs.never')}</span>
                       ) : (
-                        <span className="flex items-center gap-2.5">
+                        <span className="flex flex-col gap-0.5">
                           <RunStatus status={job.lastRecordStatus} />
                           <span className="tabular text-meta text-muted">{lastTime}</span>
                         </span>
                       )}
                     </Td>
-                    <Td className="tabular hidden text-right text-muted lg:table-cell">{job.retainCopies}</Td>
+                    <Td className="tabular hidden text-right text-muted xl:table-cell">{job.retainCopies}</Td>
                     <Td className="whitespace-nowrap text-right">
                       <div className="flex items-center justify-end gap-0.5">
                         <Tooltip content={t('cronjobs.runNow')}>
                           <Button
                             variant="ghost"
                             size="icon"
-                            aria-label={t('cronjobs.runNow')}
-                            disabled={run.isPending && run.variables?.id === job.id}
-                            onClick={() => run.mutate(job)}
+                            aria-label={`${t('cronjobs.runNow')} · ${job.name}`}
+                            disabled={busy}
+                            onClick={() => void askRun(job)}
                           >
                             <Play />
                           </Button>
                         </Tooltip>
                         <Tooltip content={t('cronjobs.records')}>
-                          <Button variant="ghost" size="icon" aria-label={t('cronjobs.records')} onClick={() => openRecords(job)}>
+                          <Button variant="ghost" size="icon" className="hidden sm:inline-flex" aria-label={`${t('cronjobs.records')} · ${job.name}`} onClick={() => openRecords(job)}>
                             <History />
                           </Button>
                         </Tooltip>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" aria-label={t('common.more')}>
+                            <Button variant="ghost" size="icon" aria-label={`${t('common.more')} · ${job.name}`}>
                               <MoreHorizontal />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent>
-                            <DropdownMenuItem icon={<Pencil />} disabled={!isShell} onSelect={() => openForm(job)}>
+                            <div className="sm:hidden">
+                              <DropdownMenuItem icon={<History />} onSelect={() => openRecords(job)}>
+                                {t('cronjobs.records')}
+                              </DropdownMenuItem>
+                            </div>
+                            <DropdownMenuItem icon={<Pencil />} disabled={!isShell || busy} onSelect={() => openForm(job)}>
                               {t('common.edit')}
                             </DropdownMenuItem>
                             {!isShell && <DropdownMenuLabel>{t('cronjobs.editInPanel')}</DropdownMenuLabel>}
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem icon={<Trash2 />} danger onSelect={() => void askDelete(job)}>
+                            <DropdownMenuItem icon={<Trash2 />} danger disabled={busy} onSelect={() => void askDelete(job)}>
                               {t('common.delete')}
                             </DropdownMenuItem>
                           </DropdownMenuContent>
@@ -207,7 +256,7 @@ export default function CronjobsPage() {
       </Dialog>
 
       <Dialog open={recordsOpen} onOpenChange={setRecordsOpen}>
-        <RecordsSheet nodeId={nodeId} job={recordsJob} />
+        {recordsOpen && <RecordsSheet nodeId={nodeId} job={recordsJob} />}
       </Dialog>
     </div>
   );

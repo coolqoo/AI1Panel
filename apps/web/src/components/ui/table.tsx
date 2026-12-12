@@ -14,11 +14,11 @@ export function Table({ children, className }: { children: ReactNode; className?
 }
 
 export function THead({ children }: { children: ReactNode }) {
-  return <thead className="border-b border-line">{children}</thead>;
+  return <thead className="border-b border-line bg-inset">{children}</thead>;
 }
 
 export function TBody({ children }: { children: ReactNode }) {
-  return <tbody className="[&>tr:last-child]:border-0">{children}</tbody>;
+  return <tbody className="[&>tr:last-child]:border-0 [&>tr]:hover:bg-subtle/50 [&>tr]:focus-within:bg-accent-soft">{children}</tbody>;
 }
 
 export function Tr({ className, ...props }: HTMLAttributes<HTMLTableRowElement>) {

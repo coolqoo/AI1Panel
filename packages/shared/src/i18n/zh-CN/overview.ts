@@ -1,5 +1,8 @@
 export const overview = {
-  title: '概览',
+  title: '节点概览',
+  sampling: '等待采样',
+  paused: '刷新失败',
+  snapshot: '以下为上次采集的数据，不代表当前状态。',
   system: '系统信息',
   hostname: '主机名',
   os: '操作系统',

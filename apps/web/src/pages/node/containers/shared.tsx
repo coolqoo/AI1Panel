@@ -1,55 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { t } from '@ai1panel/shared';
 import { Dialog, SheetContent } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { LogViewer, useLogStream } from '@/components/ops/log-viewer';
-import { EmptyState, ErrorState, LoadingRows, Pagination } from '@/components/ops/primitives';
 import { nodeUrl } from '@/lib/api';
-
-export const PAGE_SIZE = 20;
-
-export interface Paged<T> {
-  items: T[];
-  total: number;
-}
-
-/** Returns `value` after it has been stable for `delay` ms. */
-export function useDebounced<T>(value: T, delay = 300): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setV(value), delay);
-    return () => clearTimeout(id);
-  }, [value, delay]);
-  return v;
-}
-
-/** Loading / error / empty switch around a table body plus pagination. */
-export function TableShell<T>({
-  query,
-  empty,
-  filtered,
-  page,
-  onPage,
-  children,
-}: {
-  query: { data?: Paged<T>; error: unknown; isLoading: boolean; refetch: () => unknown };
-  empty: string;
-  filtered?: boolean;
-  page: number;
-  onPage: (p: number) => void;
-  children: (items: T[]) => ReactNode;
-}) {
-  if (query.error && !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
-  if (query.isLoading || !query.data) return <LoadingRows />;
-  if (query.data.items.length === 0) return <EmptyState title={empty} body={filtered ? t('containers.emptyFiltered') : undefined} />;
-  return (
-    <>
-      {children(query.data.items)}
-      <Pagination page={page} pageSize={PAGE_SIZE} total={query.data.total} onChange={onPage} />
-    </>
-  );
-}
 
 export type LogTarget = { kind: 'container' | 'compose'; value: string; label: string };
 

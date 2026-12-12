@@ -128,7 +128,7 @@ export function LogViewer({
     ) : state === 'ended' ? (
       <Status tone="idle">{t('containers.logsEnded')}</Status>
     ) : state === 'error' ? (
-      <Status tone="danger">{error ?? t('common.operationFailed')}</Status>
+      <Status tone="danger" className="whitespace-normal break-all">{error ?? t('common.operationFailed')}</Status>
     ) : null;
 
   return (
@@ -138,15 +138,17 @@ export function LogViewer({
         {toolbarExtra}
         <Input
           value={filter}
+          aria-label={t('common.filterPlaceholder')}
           onChange={(e) => setFilter(e.target.value)}
           placeholder={t('common.filterPlaceholder')}
           className="h-7 w-40 border-white/10 bg-white/5 text-meta text-[var(--terminal-fg)] placeholder:text-white/40"
         />
-        <Tooltip content={paused ? t('common.resume') : t('common.pause')}>
+        <span className="tabular text-meta text-white/70">{filter ? `${shown.length} / ${source.length}` : source.length}</span>
+        {onClear && <Tooltip content={paused ? t('common.resume') : t('common.pause')}>
           <Button size="icon-sm" variant="ghost" className="text-white/70 hover:bg-white/10 hover:text-white" onClick={() => setPaused((p) => !p)} aria-label={paused ? t('common.resume') : t('common.pause')}>
             {paused ? <Play /> : <Pause />}
           </Button>
-        </Tooltip>
+        </Tooltip>}
         <Tooltip content={t('common.autoScroll')}>
           <Button
             size="icon-sm"
@@ -163,7 +165,14 @@ export function LogViewer({
             size="icon-sm"
             variant="ghost"
             className="text-white/70 hover:bg-white/10 hover:text-white"
-            onClick={() => void navigator.clipboard.writeText(shown.join('\n')).then(() => toast.success(t('common.copied')))}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(shown.join('\n'));
+                toast.success(t('common.copied'));
+              } catch {
+                toast.error(t('common.operationFailed'));
+              }
+            }}
             aria-label={t('common.copy')}
           >
             <Copy />
@@ -179,7 +188,7 @@ export function LogViewer({
       </div>
       <div ref={box} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-meta leading-relaxed text-[var(--terminal-fg)]">
         {shown.length === 0 ? (
-          <div className="py-6 text-center text-white/40">{t('common.empty')}</div>
+          <div className="py-6 text-center text-white/40">{filter ? t('common.noResults') : t('common.empty')}</div>
         ) : (
           shown.map((line, i) => (
             <div key={i} className={cn('whitespace-pre-wrap break-all', /\b(error|fatal|panic)\b/i.test(line) ? 'text-red-300' : /\bwarn(ing)?\b/i.test(line) ? 'text-amber-200' : '')}>

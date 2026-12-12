@@ -30,11 +30,11 @@ export function loadTone(percent: number | null | undefined): Tone {
   return 'accent';
 }
 
-export function NodeIdentity({ node }: { node: ServerNode }) {
+export function NodeIdentity({ node, expanded }: { node: ServerNode; expanded?: boolean }) {
   return (
     <span className="min-w-0 flex-1 text-left" title={node.url}>
-      <span className="block truncate font-medium">{node.name}</span>
-      <span className="block truncate font-mono text-meta font-normal text-muted">{node.url.replace(/^https?:\/\//, '')}</span>
+      <span className={cn('block font-medium', expanded ? 'whitespace-normal break-all' : 'truncate')}>{node.name}</span>
+      <span className={cn('block font-mono text-meta font-normal text-muted', expanded ? 'whitespace-normal break-all' : 'truncate')}>{node.url.replace(/^https?:\/\//, '')}</span>
     </span>
   );
 }
@@ -98,9 +98,9 @@ export function PageHeader({ title, description, actions }: { title: ReactNode; 
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         <h1 className="text-display font-semibold tracking-tight">{title}</h1>
-        {description && <div className="mt-1 text-body text-muted">{description}</div>}
+        {description && <div className="mt-1 break-words text-body text-muted">{description}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -120,11 +120,11 @@ export function Panel({
   bodyClassName?: string;
 }) {
   return (
-    <section className={cn('rounded-lg border border-line bg-surface', className)}>
+    <section className={cn('min-w-0 rounded-xl border border-line bg-surface', className)}>
       {(title || actions) && (
         <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
           {title && <h2 className="text-body font-semibold">{title}</h2>}
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+          {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
       <div className={bodyClassName}>{children}</div>
@@ -137,7 +137,7 @@ export function EmptyState({ title, body, action, icon }: { title: ReactNode; bo
     <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
       <div className="mb-3 text-muted [&_svg]:size-6">{icon ?? <Inbox />}</div>
       <p className="font-medium">{title}</p>
-      {body && <p className="mt-1 max-w-[52ch] text-body text-muted">{body}</p>}
+      {body && <p className="mt-1 max-w-full break-words text-body text-muted">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -162,7 +162,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
 
 export function LoadingRows({ rows = 6 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-line">
+    <div className="divide-y divide-line" role="status" aria-label={t('common.loading')}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex h-11 items-center gap-4 px-4">
           <div className="h-3 w-1/4 animate-pulse rounded bg-subtle" />
@@ -182,7 +182,7 @@ export function SearchInput({ value, onChange, placeholder, className }: { value
   return (
     <div className={cn('relative w-full sm:w-64', className)}>
       <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-      <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder ?? t('common.searchPlaceholder')} className="h-8 pl-8" />
+      <Input aria-label={placeholder ?? t('common.search')} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder ?? t('common.searchPlaceholder')} className="h-8 pl-8" />
     </div>
   );
 }
@@ -191,7 +191,7 @@ export function Pagination({ page, pageSize, total, onChange }: { page: number; 
   const pages = Math.max(1, Math.ceil(total / pageSize));
   if (total <= pageSize) return null;
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5">
       <span className="tabular text-meta text-muted">{t('common.pageInfo', { page, pages, total })}</span>
       <div className="flex gap-1.5">
         <Button size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>

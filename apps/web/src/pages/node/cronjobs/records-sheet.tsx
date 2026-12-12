@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { History } from 'lucide-react';
+import { History, RefreshCw } from 'lucide-react';
 import { formatDateTime, t, type OpCronjob, type OpCronjobRecord, type Paged } from '@ai1panel/shared';
 import { errorMessage, nodeApi } from '@/lib/api';
 import { qk } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import { SheetContent } from '@/components/ui/dialog';
 import { LogViewer } from '@/components/ops/log-viewer';
 import { EmptyState, ErrorState, LoadingRows, Spinner } from '@/components/ops/primitives';
@@ -46,6 +47,7 @@ export function RecordsSheet({ nodeId, job }: { nodeId: number; job: OpCronjob |
             <li key={r.id} className="border-b border-line last:border-0">
               <button
                 type="button"
+                aria-pressed={r.id === selected?.id}
                 onClick={() => setPicked(r.id)}
                 className={cn(
                   'flex w-full flex-col gap-1 px-3 py-2.5 text-left transition-ui',
@@ -62,6 +64,7 @@ export function RecordsSheet({ nodeId, job }: { nodeId: number; job: OpCronjob |
           ))}
         </ul>
         <LogViewer
+          key={selected?.id}
           className="h-[60dvh] min-h-[320px] lg:h-full"
           lines={lines}
           state={log.error ? 'error' : undefined}
@@ -75,7 +78,13 @@ export function RecordsSheet({ nodeId, job }: { nodeId: number; job: OpCronjob |
     <SheetContent
       width="xl"
       title={job ? t('cronjobs.recordsTitle', { name: job.name }) : t('cronjobs.records')}
-      description={job?.spec}
+      description={t('cronjobs.lastRecords', { spec: job?.spec ?? '' })}
+      actions={
+        <Button size="icon" variant="ghost" aria-label={t('common.refresh')} disabled={records.isFetching || log.isFetching}
+          onClick={() => { void records.refetch(); if (selected) void log.refetch(); }}>
+          {records.isFetching || log.isFetching ? <Spinner /> : <RefreshCw />}
+        </Button>
+      }
       bodyClassName="flex flex-col"
     >
       <div className="min-h-0 flex-1">{body}</div>

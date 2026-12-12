@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowUpCircle, FileSearch, MoreHorizontal, Pause, Play, RotateCcw, ScrollText, Square, SquareTerminal, Trash2, Zap } from 'lucide-react';
 import {
   formatBytes,
@@ -22,8 +22,9 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { Tooltip } from '@/components/ui/tooltip';
 import { CodeEditor } from '@/components/ops/code-editor';
-import { ErrorState, Mono, Panel, SearchInput, Spinner, Status, type Tone } from '@/components/ops/primitives';
-import { LogsSheet, PAGE_SIZE, TableShell, useDebounced, type LogTarget, type Paged } from './shared';
+import { ErrorState, Mono, Spinner, Status, type Tone } from '@/components/ops/primitives';
+import { ResourceList, PAGE_SIZE, useListSearch, type Paged } from '@/components/ops/resource-list';
+import { LogsSheet, type LogTarget } from './shared';
 
 const STATES = ['all', 'running', 'exited', 'paused', 'created', 'restarting', 'removing', 'dead'] as const;
 
@@ -130,6 +131,9 @@ function UpgradeContainerDialog({ nodeId, target, onClose }: { nodeId: number; t
                   : t('containers.upgradeFromComposeHint')}
               </div>
             )}
+            <div className="flex flex-wrap items-baseline gap-2 text-meta text-muted">
+              {t('containers.image')} <Mono className="break-all">{target.imageName}</Mono>
+            </div>
             <Field label={t('containers.upgradeImage')} htmlFor="container-upgrade-image">
               <Input
                 id="container-upgrade-image"
@@ -157,25 +161,23 @@ function UpgradeContainerDialog({ nodeId, target, onClose }: { nodeId: number; t
 export function ContainersTab({ nodeId }: { nodeId: number }) {
   const navigate = useNavigate();
   const confirm = useConfirm();
-  const [name, setName] = useState('');
+  const search = useListSearch();
+  const { page, setPage, term: name } = search;
   const [state, setState] = useState<string>('all');
-  const [page, setPage] = useState(1);
   const [logs, setLogs] = useState<LogTarget | null>(null);
   const [inspect, setInspect] = useState<OpContainer | null>(null);
   const [upgrading, setUpgrading] = useState<OpContainer | null>(null);
-  const debounced = useDebounced(name.trim());
 
   const q = useQuery({
-    queryKey: qk.node(nodeId, 'containers', 'containers', 'list', { page, name: debounced, state }),
-    queryFn: () => nodeApi<Paged<OpContainer>>(nodeId, 'containers/search', { page, pageSize: PAGE_SIZE, name: debounced, state }),
-    placeholderData: keepPreviousData,
+    queryKey: qk.node(nodeId, 'containers', 'containers', 'list', { page, name, state }),
+    queryFn: () => nodeApi<Paged<OpContainer>>(nodeId, 'containers/search', { page, pageSize: PAGE_SIZE, name, state }),
   });
   const stats = useQuery({
     queryKey: qk.node(nodeId, 'containers', 'containers', 'stats'),
     queryFn: () => nodeApi<OpContainerStats[]>(nodeId, 'containers/stats'),
     refetchInterval: 5_000,
   });
-  const statsById = useMemo(() => new Map((stats.data ?? []).map((s) => [s.containerID, s])), [stats.data]);
+  const statsById = useMemo(() => new Map((stats.error ? [] : stats.data ?? []).map((s) => [s.containerID, s])), [stats.data, stats.error]);
 
   const operate = useAction(
     ({ name: n, operation }: { name: string; operation: ContainerOperation }) => nodeApi(nodeId, 'containers/operate', { names: [n], operation }),
@@ -186,11 +188,13 @@ export function ContainersTab({ nodeId }: { nodeId: number }) {
   );
 
   const run = async (c: OpContainer, operation: ContainerOperation) => {
-    if (operation === 'remove' || operation === 'kill') {
+    if (operation !== 'start' && operation !== 'unpause') {
       const ok = await confirm({
         title: t(`containers.op.${operation}`),
-        body: t(operation === 'remove' ? 'containers.removeConfirm' : 'containers.killConfirm', { name: c.name }),
-        danger: true,
+        body: t(operation === 'remove' ? 'containers.removeConfirm' : operation === 'kill' ? 'containers.killConfirm' : 'containers.interrupt', {
+          name: c.name, op: t(`containers.op.${operation}`),
+        }),
+        danger: operation === 'remove' || operation === 'kill',
         confirmText: t(`containers.op.${operation}`),
       });
       if (!ok) return;
@@ -201,17 +205,15 @@ export function ContainersTab({ nodeId }: { nodeId: number }) {
   const busy = (c: OpContainer) => operate.isPending && operate.variables?.name === c.name;
 
   return (
-    <Panel
-      actions={
-        <div className="flex w-full flex-wrap items-center gap-2">
-          <SearchInput
-            value={name}
-            onChange={(v) => {
-              setName(v);
-              setPage(1);
-            }}
-            placeholder={t('containers.searchPlaceholder')}
-          />
+    <>
+      {!!stats.error && <p role="status" className="text-meta text-warn">{t('containers.statsUnavailable')}</p>}
+      <ResourceList
+        query={q}
+        search={search}
+        placeholder={t('containers.searchPlaceholder')}
+        empty={t('containers.empty')}
+        resetFilters={state !== 'all' ? () => setState('all') : undefined}
+        controls={
           <Select
             value={state}
             onValueChange={(v) => {
@@ -219,22 +221,18 @@ export function ContainersTab({ nodeId }: { nodeId: number }) {
               setPage(1);
             }}
             aria-label={t('common.status')}
-            className="h-8 w-full sm:w-36"
+            className="h-8 w-32"
             options={STATES.map((s) => ({ value: s, label: t(`containers.state.${s}`) }))}
           />
-        </div>
-      }
-    >
-      <TableShell query={q} empty={t('containers.empty')} filtered={!!debounced || state !== 'all'} page={page} onPage={setPage}>
+        }
+      >
         {(items) => (
           <Table>
             <THead>
               <Tr>
                 <Th>{t('common.name')}</Th>
-                <Th className="hidden lg:table-cell">{t('containers.image')}</Th>
                 <Th>{t('common.status')}</Th>
-                <Th className="hidden 2xl:table-cell">{t('containers.ports')}</Th>
-                <Th className="hidden 2xl:table-cell">{t('containers.source')}</Th>
+                <Th className="hidden xl:table-cell">{t('containers.ports')}</Th>
                 <Th className="hidden text-right sm:table-cell">{t('containers.cpu')}</Th>
                 <Th className="hidden text-right sm:table-cell">{t('containers.memory')}</Th>
                 <Th className="hidden md:table-cell">{t('containers.runTime')}</Th>
@@ -248,34 +246,24 @@ export function ContainersTab({ nodeId }: { nodeId: number }) {
                 const s = statsById.get(c.containerID);
                 const running = c.state === 'running';
                 const ports = c.ports ?? [];
+                const canStart = !running && !['paused', 'restarting', 'removing'].includes(c.state);
+                const terminal = () => navigate(`/nodes/${nodeId}/terminal?container=${encodeURIComponent(c.containerID)}&name=${encodeURIComponent(c.name)}`);
                 return (
                   <Tr key={c.containerID} className="hover:bg-subtle/50">
-                    <Td>
-                      <div className="max-w-[9.5rem] truncate font-medium sm:max-w-[14rem]" title={c.name}>
+                    <Td className="w-full max-w-0 py-2 sm:w-auto sm:max-w-56">
+                      <button className="block max-w-full truncate font-medium hover:text-accent hover:underline" title={c.name} onClick={() => setInspect(c)}>
                         {c.name}
-                      </div>
-                      <Mono className="block max-w-[9.5rem] truncate sm:max-w-[14rem] lg:hidden" title={c.imageName}>
-                        {c.imageName}
-                      </Mono>
-                    </Td>
-                    <Td className="hidden lg:table-cell">
-                      <Mono className="block max-w-[12rem] truncate" title={c.imageName}>
-                        {c.imageName}
-                      </Mono>
+                      </button>
+                      <Mono className="block truncate" title={c.imageName}>{c.imageName}</Mono>
+                      {running && s && <div className="tabular mt-1 text-meta text-muted sm:hidden">{t('containers.cpu')} {formatPercent(s.cpuPercent, 1)} · {formatBytes(s.memoryUsage)}</div>}
                     </Td>
                     <Td>
                       <Status tone={stateTone(c.state)}>{stateLabel(c.state)}</Status>
+                      <span className="hidden max-w-36 truncate text-meta text-muted lg:block" title={sourceLabel(c)}>{sourceLabel(c)}</span>
                     </Td>
-                    <Td className="hidden 2xl:table-cell">
-                      {ports.length ? (
-                        <Mono className="block max-w-[13rem] truncate" title={ports.join('\n')}>
-                          {ports.join(', ')}
-                        </Mono>
-                      ) : (
-                        <span className="text-meta text-muted">–</span>
-                      )}
+                    <Td className="hidden max-w-44 xl:table-cell">
+                      <Mono className="block truncate" title={ports.join('\n')}>{ports.join(', ') || '–'}</Mono>
                     </Td>
-                    <Td className="hidden whitespace-nowrap text-meta text-muted 2xl:table-cell">{sourceLabel(c)}</Td>
                     <Td className="tabular hidden whitespace-nowrap text-right text-meta sm:table-cell">{running && s ? formatPercent(s.cpuPercent, 1) : '–'}</Td>
                     <Td className="tabular hidden whitespace-nowrap text-right text-meta sm:table-cell" title={s && running ? `${formatBytes(s.memoryUsage)} / ${formatBytes(s.memoryLimit)}` : undefined}>
                       {running && s ? formatBytes(s.memoryUsage) : '–'}
@@ -287,34 +275,28 @@ export function ContainersTab({ nodeId }: { nodeId: number }) {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="hidden sm:inline-flex"
                             aria-label={t('containers.logs')}
                             onClick={() => setLogs({ kind: 'container', value: c.name, label: c.name })}
                           >
                             <ScrollText />
                           </Button>
                         </Tooltip>
-                        <Tooltip content={running ? t('containers.op.stop') : t('containers.op.start')}>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            disabled={busy(c)}
-                            aria-label={running ? t('containers.op.stop') : t('containers.op.start')}
-                            onClick={() => void run(c, running ? 'stop' : 'start')}
-                          >
-                            {busy(c) ? <Spinner /> : running ? <Square /> : <Play />}
-                          </Button>
-                        </Tooltip>
+                        {running && (
+                          <Tooltip content={t('containers.terminal')}>
+                            <Button variant="ghost" size="icon" className="hidden sm:inline-flex" aria-label={t('containers.terminal')} onClick={terminal}>
+                              <SquareTerminal />
+                            </Button>
+                          </Tooltip>
+                        )}
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" aria-label={t('common.more')}>
-                              <MoreHorizontal />
+                            <Button variant="ghost" size="icon" aria-label={`${c.name} · ${t('common.more')}`} disabled={busy(c)}>
+                              {busy(c) ? <Spinner /> : <MoreHorizontal />}
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent>
-                            <DropdownMenuItem icon={<ScrollText />} onSelect={() => setLogs({ kind: 'container', value: c.name, label: c.name })}>
-                              {t('containers.logs')}
-                            </DropdownMenuItem>
+                            {canStart && <DropdownMenuItem icon={<Play />} onSelect={() => void run(c, 'start')}>{t('containers.op.start')}</DropdownMenuItem>}
+                            {running && <DropdownMenuItem icon={<Square />} onSelect={() => void run(c, 'stop')}>{t('containers.op.stop')}</DropdownMenuItem>}
                             <DropdownMenuItem icon={<RotateCcw />} onSelect={() => void run(c, 'restart')}>
                               {t('containers.op.restart')}
                             </DropdownMenuItem>
@@ -340,7 +322,7 @@ export function ContainersTab({ nodeId }: { nodeId: number }) {
                             <DropdownMenuItem
                               icon={<SquareTerminal />}
                               disabled={!running}
-                              onSelect={() => navigate(`/nodes/${nodeId}/terminal?container=${c.containerID}&name=${encodeURIComponent(c.name)}`)}
+                              onSelect={terminal}
                             >
                               {t('containers.terminal')}
                             </DropdownMenuItem>
@@ -358,10 +340,10 @@ export function ContainersTab({ nodeId }: { nodeId: number }) {
             </TBody>
           </Table>
         )}
-      </TableShell>
+      </ResourceList>
       <LogsSheet nodeId={nodeId} target={logs} onClose={() => setLogs(null)} />
       <InspectSheet nodeId={nodeId} target={inspect} onClose={() => setInspect(null)} />
       <UpgradeContainerDialog nodeId={nodeId} target={upgrading} onClose={() => setUpgrading(null)} />
-    </Panel>
+    </>
   );
 }

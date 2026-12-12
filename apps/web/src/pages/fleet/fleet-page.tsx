@@ -198,15 +198,17 @@ export function FleetPage() {
           </Panel>
         )}
       </main>
-      <ServerFormSheet
-        open={formOpen}
-        onOpenChange={(o) => {
-          setFormOpen(o);
-          if (!o) void qc.invalidateQueries({ queryKey: qk.fleet });
-        }}
-        node={editing}
-      />
-      <GroupManager open={groupsOpen} onOpenChange={setGroupsOpen} />
+      {formOpen && (
+        <ServerFormSheet
+          open
+          onOpenChange={(o) => {
+            setFormOpen(o);
+            if (!o) void qc.invalidateQueries({ queryKey: qk.fleet });
+          }}
+          node={editing}
+        />
+      )}
+      {groupsOpen && <GroupManager open onOpenChange={setGroupsOpen} />}
     </div>
   );
 }

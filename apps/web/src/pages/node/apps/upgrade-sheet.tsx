@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { t, type OpAppInstalled, type OpAppVersion } from '@ai1panel/shared';
 import { nodeApi } from '@/lib/api';
 import { qk, useAction } from '@/lib/hooks';
+import { useConfirm } from '@/components/ui/confirm';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, SheetContent } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/input';
@@ -20,6 +21,7 @@ export function AppUpgradeSheet({
   target: OpAppInstalled | null;
   onClose: () => void;
 }) {
+  const confirm = useConfirm();
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
   const [backup, setBackup] = useState(true);
   const [pullImage, setPullImage] = useState(true);
@@ -50,7 +52,7 @@ export function AppUpgradeSheet({
   const versions = q.data ?? [];
   const activeVersion = useMemo(() => {
     if (!versions.length) return null;
-    if (selectedVersion) return versions.find((v) => v.version === selectedVersion) ?? versions[0]!;
+    if (selectedVersion) return versions.find((v) => v.version === selectedVersion) ?? null;
     return versions[0]!;
   }, [versions, selectedVersion]);
 
@@ -85,10 +87,18 @@ export function AppUpgradeSheet({
     },
   );
 
-  const canSubmit = !!target && !!activeVersion && !q.isFetching && !upgrade.isPending && (!editCompose || !!composeContent.trim());
+  const discardDraft = async () => composeDraft === null || composeDraft === composeBase ||
+    await confirm({ title: t('common.discardChanges'), confirmText: t('common.discard'), danger: true });
 
-  const onSubmit = () => {
+  const canSubmit = !!target && !!activeVersion && !q.error && !q.isPlaceholderData && !q.isFetching && !upgrade.isPending && (!editCompose || !!composeContent.trim());
+
+  const onSubmit = async () => {
     if (!canSubmit || !target || !activeVersion) return;
+    if (!(await confirm({
+      title: t('apps.upgradeTitle'),
+      body: t('apps.upgradeConfirm', { name: target.name, from: target.version, to: activeVersion.version, backup: t(backup ? 'apps.withBackup' : 'apps.noBackup') }),
+      confirmText: t('apps.upgradeSubmit'),
+    }))) return;
     upgrade.mutate({
       installId: target.id,
       detailId: activeVersion.detailId,
@@ -102,12 +112,14 @@ export function AppUpgradeSheet({
   };
 
   return (
-    <Dialog open={!!target} onOpenChange={(o) => !o && !upgrade.isPending && onClose()}>
+    <Dialog open={!!target} onOpenChange={async (open) => {
+      if (!open && !upgrade.isPending && await discardDraft()) onClose();
+    }}>
       {target && (
         <SheetContent
           width={editCompose ? 'xl' : 'md'}
           title={t('apps.upgradeTitle')}
-          description={t('apps.upgradeDesc', { name: target.appName || target.name, version: target.version || '–' })}
+          description={t('apps.upgradeDesc', { name: target.name || target.appName, version: target.version || '–' })}
           footer={
             <>
               <DialogClose asChild>
@@ -121,21 +133,23 @@ export function AppUpgradeSheet({
             </>
           }
         >
-          {q.error && !q.data ? (
+          {q.error ? (
             <ErrorState error={q.error} onRetry={() => void q.refetch()} />
           ) : q.isLoading ? (
             <div className="flex h-40 items-center justify-center">
               <Spinner />
             </div>
           ) : !activeVersion ? (
-            <EmptyState title={t('apps.upgradeNoVersions')} />
+            <EmptyState title={t('apps.upgradeNoVersions')} action={selectedVersion && <Button onClick={() => setSelectedVersion(null)}>{t('common.back')}</Button>} />
           ) : (
             <div className="flex flex-col gap-4">
               <Field label={t('apps.upgradeTargetVersion')} htmlFor="app-upgrade-version">
                 <Select
                   id="app-upgrade-version"
+                  disabled={q.isFetching || upgrade.isPending}
                   value={activeVersion.version}
-                  onValueChange={(v) => {
+                  onValueChange={async (v) => {
+                    if (!(await discardDraft())) return;
                     setSelectedVersion(v);
                     setComposeDraft(null);
                   }}
@@ -148,14 +162,14 @@ export function AppUpgradeSheet({
                     <span className="block text-body font-medium text-fg">{t('apps.upgradeBackup')}</span>
                     <span className="block text-meta text-muted">{t('apps.upgradeBackupHint')}</span>
                   </span>
-                  <Switch checked={backup} onCheckedChange={setBackup} className="mt-0.5" />
+                  <Switch disabled={upgrade.isPending} checked={backup} onCheckedChange={setBackup} className="mt-0.5" />
                 </label>
                 <label className="flex cursor-pointer items-start justify-between gap-4 rounded-md border border-line bg-inset px-3 py-2.5">
                   <span className="min-w-0">
                     <span className="block text-body font-medium text-fg">{t('apps.upgradePullImage')}</span>
                     <span className="block text-meta text-muted">{t('apps.upgradePullImageHint')}</span>
                   </span>
-                  <Switch checked={pullImage} onCheckedChange={setPullImage} className="mt-0.5" />
+                  <Switch disabled={upgrade.isPending} checked={pullImage} onCheckedChange={setPullImage} className="mt-0.5" />
                 </label>
                 <label className="flex cursor-pointer items-start justify-between gap-4 rounded-md border border-line bg-inset px-3 py-2.5">
                   <span className="min-w-0">
@@ -163,8 +177,9 @@ export function AppUpgradeSheet({
                     <span className="block text-meta text-muted">{t('apps.upgradeComposeHint')}</span>
                   </span>
                   <Switch
-                    checked={editCompose}
-                    onCheckedChange={(v) => {
+                    disabled={upgrade.isPending} checked={editCompose}
+                    onCheckedChange={async (v) => {
+                      if (!v && !(await discardDraft())) return;
                       setEditCompose(v);
                       if (!v) setComposeDraft(null);
                     }}
@@ -173,13 +188,15 @@ export function AppUpgradeSheet({
                 </label>
               </div>
               {editCompose &&
-                (q.isFetching && !composeBase ? (
+                (q.isFetching ? (
                   <div className="flex h-64 items-center justify-center rounded-md border border-line bg-inset">
                     <Spinner />
                   </div>
                 ) : (
                   <CodeEditor
-                    value={composeBase}
+                    key={activeVersion.version}
+                    readOnly={upgrade.isPending}
+                    value={composeContent}
                     onChange={setComposeDraft}
                     onSave={onSubmit}
                     language="yaml"

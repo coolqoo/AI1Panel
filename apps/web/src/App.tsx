@@ -46,8 +46,8 @@ export function App() {
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <ConfirmProvider>
-            <BrowserRouter>
+          <BrowserRouter>
+            <ConfirmProvider>
               <Routes>
                 <Route path="/setup" element={<PublicOnly mode="setup"><SetupPage /></PublicOnly>} />
                 <Route path="/login" element={<PublicOnly mode="login"><LoginPage /></PublicOnly>} />
@@ -61,9 +61,9 @@ export function App() {
                 </Route>
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
-            </BrowserRouter>
+            </ConfirmProvider>
             <ThemedToaster />
-          </ConfirmProvider>
+          </BrowserRouter>
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>

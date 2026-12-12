@@ -6,36 +6,38 @@ import { setupSchema, t, type LoginResult } from '@ai1panel/shared';
 import { api, errorMessage } from '@/lib/api';
 import { qk } from '@/lib/hooks';
 import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/input';
+import { Field, Input, PasswordInput } from '@/components/ui/input';
+import { Wordmark } from '@/components/layout/app-header';
 import { Spinner } from '@/components/ops/primitives';
 
 function AuthFrame({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
-    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10">
-      {/* quiet rack-line backdrop */}
-      <svg className="pointer-events-none absolute inset-0 size-full text-line" aria-hidden>
-        <defs>
-          <pattern id="rack" width="28" height="28" patternUnits="userSpaceOnUse">
-            <path d="M0 27.5H28" stroke="currentColor" strokeWidth="1" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#rack)" opacity="0.35" />
-      </svg>
-      <div className="relative w-full max-w-[380px]">
-        <div className="mb-8 flex items-center gap-2.5">
-          <svg viewBox="0 0 32 32" className="size-8" aria-hidden>
-            <rect width="32" height="32" rx="7" className="fill-fg" />
-            <rect x="7" y="8" width="18" height="4" rx="1.5" className="fill-accent" />
-            <rect x="7" y="14" width="18" height="4" rx="1.5" className="fill-canvas" />
-            <rect x="7" y="20" width="11" height="4" rx="1.5" className="fill-canvas" opacity=".55" />
+    <main className="grid min-h-dvh place-items-center px-4 py-8">
+      <div className="grid w-full max-w-md overflow-hidden rounded-xl border border-line bg-surface md:max-w-3xl md:grid-cols-[4fr_5fr]">
+        <div className="flex min-w-0 flex-col justify-between gap-4 bg-console p-5 text-white md:gap-8 md:p-8">
+          <Wordmark className="w-fit text-white" />
+          <svg className="hidden w-full text-console-accent md:block" viewBox="0 0 288 186" fill="none" aria-hidden>
+            {[48, 24, 0].map((y) => (
+              <g key={y} transform={`translate(0 ${y})`} stroke="currentColor" strokeLinejoin="round">
+                <path d="M30 60 144 8l114 52-114 52z" className="fill-console" />
+                <path d="M30 60v14l114 52 114-52V60l-114 52z" className="fill-console" />
+                <path d="M144 112v14m-19-16-11-5" />
+                <path d="M30 60 144 8l114 52-114 52z" fill="currentColor" opacity={y ? 0.05 : 0.2} />
+              </g>
+            ))}
           </svg>
-          <span className="text-[1.375rem] font-semibold tracking-[-0.035em]">ai1Panel</span>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 md:flex-col">
+            <span className="text-meta text-console-accent">{t('auth.instance')}</span>
+            <span className="max-w-full break-all font-mono">{window.location.host}</span>
+          </div>
         </div>
-        <h1 className="text-display font-semibold">{title}</h1>
-        <p className="mt-1.5 text-body text-muted">{subtitle}</p>
-        <div className="mt-7 rounded-lg border border-line bg-surface p-5">{children}</div>
+        <div className="flex min-w-0 flex-col justify-center p-6 md:p-10">
+          <h1 className="text-display font-semibold">{title}</h1>
+          <p className="mb-6 mt-1 text-body text-muted">{subtitle}</p>
+          {children}
+        </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -73,10 +75,10 @@ export function SetupPage() {
           <Input id="u" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
         </Field>
         <Field label={t('auth.password')} htmlFor="p" hint={t('auth.passwordHint')}>
-          <Input id="p" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput id="p" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <Field label={t('auth.passwordConfirm')} htmlFor="c">
-          <Input id="c" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <PasswordInput id="c" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
         {error && <p className="text-body text-danger" role="alert">{error}</p>}
         <Button type="submit" variant="primary" className="mt-1 w-full" disabled={busy}>
@@ -126,14 +128,15 @@ export function LoginPage() {
               <Input id="u" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
             </Field>
             <Field label={t('auth.password')} htmlFor="p">
-              <Input id="p" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <PasswordInput id="p" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             </Field>
           </>
         ) : (
-          <Field label={t('auth.otp')} htmlFor="otp">
+          <Field label={t('auth.loginCode')} htmlFor="otp">
             <Input
               id="otp"
-              inputMode="numeric"
+              autoCapitalize="none"
+              spellCheck={false}
               autoComplete="one-time-code"
               value={otp}
               onChange={(e) => setOtp(e.target.value.trim())}
@@ -152,8 +155,10 @@ export function LoginPage() {
           <Button
             variant="link"
             className="self-center text-muted"
+            disabled={busy}
             onClick={() => {
               setNeedOtp(false);
+              setPassword('');
               setOtp('');
               setError(null);
             }}

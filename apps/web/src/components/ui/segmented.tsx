@@ -34,14 +34,14 @@ export function Segmented<V extends string>({
       value={value}
       aria-label={ariaLabel}
       onValueChange={(v) => v && onChange(v as V)}
-      className={cn('inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md bg-subtle p-0.5', className)}
+      className={cn('inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-line bg-inset p-0.5', className)}
     >
       {options.map((o) => (
         <ToggleGroup.Item
           key={o.value}
           value={o.value}
           className={cn(
-            'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-3 font-medium text-muted transition-ui hover:text-fg data-[state=on]:bg-surface data-[state=on]:text-fg data-[state=on]:shadow-[0_0_0_1px_var(--border-hairline)]',
+            'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 font-medium text-muted transition-ui hover:text-fg data-[state=on]:bg-surface data-[state=on]:text-accent data-[state=on]:ring-1 data-[state=on]:ring-line-strong focus-visible:outline-offset-[-2px]',
             size === 'sm' ? 'h-7 text-meta' : 'h-8 text-body',
           )}
         >

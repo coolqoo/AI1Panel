@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { UNAUTHORIZED_EVENT } from '@/lib/api';
 import { qk } from '@/lib/hooks';
 import { useAuthStatus } from '@/lib/queries';
-import { Spinner } from '../ops/primitives';
+import { ErrorState, Spinner } from '../ops/primitives';
 
 function FullPageSpinner() {
   return (
@@ -16,7 +16,7 @@ function FullPageSpinner() {
 
 /** Routes the user to /setup or /login until there is a valid session. */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { data, isLoading } = useAuthStatus();
+  const { data, isLoading, error, refetch } = useAuthStatus();
   const location = useLocation();
   const qc = useQueryClient();
 
@@ -26,6 +26,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, [qc]);
 
+  if (error && !data) return <div className="grid min-h-dvh place-items-center"><ErrorState error={error} onRetry={() => void refetch()} /></div>;
   if (isLoading || !data) return <FullPageSpinner />;
   if (!data.initialized) return <Navigate to="/setup" replace />;
   if (!data.authenticated) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
@@ -34,7 +35,8 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
 /** Only for /setup and /login: bounce away when not applicable. */
 export function PublicOnly({ mode, children }: { mode: 'setup' | 'login'; children: ReactNode }) {
-  const { data, isLoading } = useAuthStatus();
+  const { data, isLoading, error, refetch } = useAuthStatus();
+  if (error && !data) return <div className="grid min-h-dvh place-items-center"><ErrorState error={error} onRetry={() => void refetch()} /></div>;
   if (isLoading || !data) return <FullPageSpinner />;
   if (data.authenticated) return <Navigate to="/" replace />;
   if (mode === 'setup' && data.initialized) return <Navigate to="/login" replace />;

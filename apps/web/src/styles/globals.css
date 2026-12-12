@@ -5,58 +5,58 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/*
- * Industrial console tokens.
- * Light "cool porcelain" / dark "graphite". One accent (cobalt), status colours
- * reserved for real state. All text pairs meet WCAG AA on their surfaces.
- */
+/* Porcelain and graphite with a single teal interaction colour. */
 :root {
-  --bg-canvas: #f6f7f9;
+  --console: #113734;
+  --console-accent: #8ce6d9;
+  --bg-canvas: #f2f6f5;
   --bg-surface: #ffffff;
-  --bg-subtle: #edf0f5;
-  --bg-inset: #f1f3f7;
-  --border-hairline: #e2e6ee;
-  --border-strong: #cdd3de;
-  --text-primary: #11141b;
-  --text-muted: #525b6d;
-  --accent: #1d4ed8;
-  --accent-hover: #1e40af;
+  --bg-subtle: #e8efee;
+  --bg-inset: #f5f8f8;
+  --border-hairline: #dbe5e3;
+  --border-strong: #bdcfcc;
+  --text-primary: #112726;
+  --text-muted: #4e6664;
+  --accent: #006d66;
+  --accent-hover: #005a54;
   --accent-fg: #ffffff;
-  --accent-solid: #1d4ed8;
-  --accent-solid-hover: #1e40af;
-  --accent-soft: color-mix(in srgb, #1d4ed8 9%, transparent);
-  --status-ok: #15803d;
-  --status-warn: #b45309;
-  --status-danger: #b91c1c;
-  --status-idle: #6b7385;
+  --accent-solid: #006d66;
+  --accent-solid-hover: #005a54;
+  --accent-soft: color-mix(in srgb, #006d66 9%, transparent);
+  --status-ok: #237347;
+  --status-warn: #9b4b0d;
+  --status-danger: #b83c3b;
+  --status-idle: #61716e;
   --terminal-bg: #0f1218;
   --terminal-fg: #e6e9ef;
 }
 
 .dark {
-  --bg-canvas: #0c0e12;
-  --bg-surface: #13161d;
-  --bg-subtle: #1a1e28;
-  --bg-inset: #0f1217;
-  --border-hairline: #232834;
-  --border-strong: #323949;
-  --text-primary: #f1f3f8;
-  --text-muted: #919aae;
-  --accent: #3b82f6;
-  --accent-hover: #60a5fa;
-  --accent-fg: #0b1220;
-  --accent-solid: #2563eb;
-  --accent-solid-hover: #1d4ed8;
-  --accent-soft: color-mix(in srgb, #3b82f6 14%, transparent);
+  --bg-canvas: #0d1415;
+  --bg-surface: #151f20;
+  --bg-subtle: #202f30;
+  --bg-inset: #111a1b;
+  --border-hairline: #293b3c;
+  --border-strong: #405756;
+  --text-primary: #f0f7f5;
+  --text-muted: #a0b5b3;
+  --accent: #60d6c7;
+  --accent-hover: #83e7da;
+  --accent-fg: #0b2625;
+  --accent-solid: #08756d;
+  --accent-solid-hover: #075d57;
+  --accent-soft: color-mix(in srgb, #60d6c7 14%, transparent);
   --status-ok: #22c55e;
   --status-warn: #f59e0b;
-  --status-danger: #ef4444;
-  --status-idle: #7d8699;
+  --status-danger: #ff827b;
+  --status-idle: #96a9a7;
   --terminal-bg: #0a0c10;
   --terminal-fg: #e6e9ef;
 }
 
 @theme inline {
+  --color-console: var(--console);
+  --color-console-accent: var(--console-accent);
   --color-canvas: var(--bg-canvas);
   --color-surface: var(--bg-surface);
   --color-subtle: var(--bg-subtle);
@@ -122,6 +122,9 @@
   h2,
   h3 {
     letter-spacing: -0.02em;
+  }
+  :where([role=tablist], [role=group], [role=radiogroup]) button:focus-visible {
+    outline-offset: -2px;
   }
   code,
   kbd,
