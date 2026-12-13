@@ -7,6 +7,7 @@ import { AppError } from '../../lib/errors';
 import { parseJson } from '../../lib/http';
 import { OnePanelClient } from '../../onepanel/client';
 import { asList, asPaged, audited, pagedSearch, pageSchema, uuid } from './_shared';
+import { cleanupRoutes } from './cleanup';
 
 const containerSearch = pageSchema.extend({
   name: z.string().trim().max(200).default(''),
@@ -50,6 +51,7 @@ export function decodeLogFrame(data: string): string {
 }
 
 export const containerRoutes = new Hono<AppEnv>()
+  .route('/cleanup', cleanupRoutes)
   // ---------- containers ----------
   .post('/search', async (c) => {
     const q = await parseJson(c, containerSearch);

@@ -12,6 +12,7 @@ import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { Tooltip } from '@/components/ui/tooltip';
 import { Mono, Spinner, Status } from '@/components/ops/primitives';
 import { ResourceList, PAGE_SIZE, useListSearch, type Paged } from '@/components/ops/resource-list';
+import { CleanupButton } from './cleanup';
 import { shortId } from './shared';
 
 type Kind = 'images' | 'networks' | 'volumes';
@@ -121,6 +122,7 @@ export function ImagesTab({ nodeId }: { nodeId: number }) {
     <>
       <ResourceList
         {...list}
+        controls={<CleanupButton nodeId={nodeId} kind="images" />}
         actions={
           <Button variant="primary" size="sm" onClick={() => setPullOpen(true)}>
             <Download /> {t('containers.images.pull')}
@@ -238,7 +240,7 @@ export function VolumesTab({ nodeId }: { nodeId: number }) {
   const list = useResourceList<OpVolume>(nodeId, 'volumes');
   const remove = useRemove(nodeId, 'volumes');
   return (
-    <ResourceList {...list}>
+    <ResourceList {...list} controls={<CleanupButton nodeId={nodeId} kind="volumes" />}>
         {(items) => (
           <Table>
             <THead>
