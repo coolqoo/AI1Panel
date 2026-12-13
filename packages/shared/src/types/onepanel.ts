@@ -357,3 +357,24 @@ export interface OpTerminalHost {
   groupBelong?: string;
   description?: string;
 }
+
+export interface CleanupItem {
+  id: string;
+  createdAt: string;
+  tag?: string;
+  size?: number;
+  mountpoint?: string;
+  anonymous?: boolean;
+}
+
+export interface CleanupPreview {
+  ticket: string;
+  node: { name: string; url: string };
+  items: CleanupItem[];
+  total: number;
+}
+
+export interface CleanupResult {
+  id: string;
+  status: 'removed' | 'changed' | 'unknown';
+}
